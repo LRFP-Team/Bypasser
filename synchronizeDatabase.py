@@ -9,7 +9,7 @@ from getpass import getpass
 from hashlib import sha512
 from json import dump, loads
 from re import compile
-from subprocess import Popen, TimeoutExpired
+from subprocess import Popen, TimeoutExpired, run
 from time import time_ns
 from urllib.parse import urlsplit
 from zipfile import ZipFile, ZipInfo
@@ -415,7 +415,7 @@ class RegularUpdater:
 			print("Failed to initialize the updater with the parameters passed. ")
 	@staticmethod
 	def __initializePopenKwargs() -> None:
-		try:
+		try: # Windows
 			from subprocess import CREATE_NEW_PROCESS_GROUP
 			RegularUpdater.__PopenKwargs = {"creationflags":CREATE_NEW_PROCESS_GROUP}
 		except ImportError:
@@ -431,10 +431,13 @@ class RegularUpdater:
 				except ProcessLookupError:
 					pass
 			RegularUpdater.__ProcessTreeTermination = staticmethod(terminate)
-		except ImportError:
+		except ImportError: # Windows
 			from subprocess import DEVNULL, call
 			def terminate(PID:int) -> None:
-				call(("taskkill", "/F", "/T", "/PID", str(PID)), stdout = DEVNULL, stderr = DEVNULL)
+				try:
+					call(("taskkill", "/F", "/T", "/PID", str(PID)), stdout = DEVNULL, stderr = DEVNULL)
+				except OSError:
+					pass
 			RegularUpdater.__ProcessTreeTermination = staticmethod(terminate)
 	def gitPull(self:object) -> bool: # 0b00000001 + 0b00000001 -> 0b00000010
 		if self.__flag & 0b00000011 >= 1:
@@ -853,7 +856,7 @@ def main() -> int:
 	cacheFilePath = "caches.json"
 	selfURL = "https://raw.githubusercontent.com/LRFP-Team/LRFP/main/Detectors/README.json"
 	pluginURL = "https://modules.lsposed.org/module-list/{page}.json"
-	cppSourceDirectoryPath = "cpp"
+	cppSourceDirectoryPath = "cpp/src"
 	cppSourceMainFileName = "generate"
 	extensionsExcluded = (".prop", ".sha512")
 	

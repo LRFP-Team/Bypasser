@@ -3,7 +3,7 @@ readonly EXIT_SUCCESS=0
 readonly EXIT_FAILURE=1
 readonly EXIT_NOINPUT=66
 readonly EXIT_CANTCREAT=73
-readonly CPP_SOURCE_DIRECTORY_PATH="."
+readonly CPP_SOURCE_DIRECTORY_PATH="src"
 readonly EXCLUDED_CPP_FILE_NAME="generate.cpp"
 readonly CPP_BINARY_DIRECTORY_PATH="bin"
 readonly ARCHITECTURE_COMPILER_MAPPINGS=(
@@ -18,10 +18,16 @@ readonly DEFAULT_FILE_MODE=644
 cppSourceFilePaths=()
 if [[ $# -gt 0 ]];
 then
-	for cppSourceFilePath in "$@";
+	for argument in "$@";
 	do
-		cppSourceFileName="$(basename -- "${cppSourceFilePath}")"
-		if [[ "${cppSourceFileName}" != */* && "${cppSourceFileName}" == *.cpp && "${cppSourceFileName}" != "${EXCLUDED_CPP_FILE_NAME}" && -f "${CPP_SOURCE_DIRECTORY_PATH}/${cppSourceFileName}" ]];
+		cppSourceFileName="$(basename -- "${argument}")"
+		if [[ -n "${cppSourceFileName}" && "${cppSourceFileName}" != *.cpp ]];
+		then
+			cppSourceFileName="${cppSourceFileName}.cpp"
+			cppSourceFilePath="${cppSourceFilePath}.cpp"
+		fi
+		cppSourceFilePath="${CPP_SOURCE_DIRECTORY_PATH}/${cppSourceFileName}"
+		if [[ "${cppSourceFileName}" != */* && "${cppSourceFileName}" == *.cpp && "${cppSourceFileName}" != "${EXCLUDED_CPP_FILE_NAME}" && -f "${cppSourceFilePath}" ]];
 		then
 			cppSourceFilePaths+=( "${cppSourceFilePath}" )
 		fi
@@ -37,9 +43,11 @@ else
 	done
 	shopt -u nullglob
 fi
-if [[ ${#cppSourceFilePaths[@]} -eq 0 ]];
+if [[ ${#cppSourceFilePaths[@]} -ge 1 ]];
 then
-	echo "No CPP source files were collected under ${CPP_SOURCE_DIRECTORY_PATH@Q}. " >&2
+	echo "Collected ${#cppSourceFilePaths[@]} CPP source file(s) under the source directory ${CPP_SOURCE_DIRECTORY_PATH@Q}. " >&2
+else
+	echo "No CPP source files were collected under the source directory ${CPP_SOURCE_DIRECTORY_PATH@Q}. " >&2
 	exit ${EXIT_NOINPUT}
 fi
 

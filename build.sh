@@ -9,30 +9,30 @@ readonly moduleDirectoryPath="$(dirname "$0")"
 
 function setPermissions
 {
-	returnCode=${EXIT_SUCCESS}
+	returnStatus=${EXIT_SUCCESS}
 	if [[ -n "$(find . -type d -exec chmod 755 {} \; 2>&1)" ]];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	if [[ -n "$(find . -type f ! -name "*.sha512" ! -name "LICENSE" ! -name "build.sh" -exec chmod 644 {} \; 2>&1)" ]];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	if [[ -n "$(find . -type f -name "*.sha512" -exec chmod 444 {} \; 2>&1)" ]];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	chmod 444 "LICENSE"
 	if [[ $? -ne ${EXIT_SUCCESS} ]];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	chmod 744 "build.sh"
 	if [[ $? -ne ${EXIT_SUCCESS} ]];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	return ${returnCode}
+	return ${returnStatus}
 }
 
 echo "Welcome to the builder for the ${moduleName} rooting-layer system module! "
@@ -46,7 +46,7 @@ else
 	exit 11
 fi
 setPermissions
-if [[ $? == ${EXIT_SUCCESS} ]];
+if [[ $? -eq ${EXIT_SUCCESS} ]];
 then
 	echo "Successfully set permissions. "
 else
@@ -65,9 +65,9 @@ readonly shellBFilePath="${srcDirectoryPath}/${shellBFileName}"
 
 if [[ -z "$(find . -name "build.sh" -exec bash -n {} \; 2>&1)" && -z "$(find . -name "*.sh" ! -name "build.sh" -exec sh -n {} \; 2>&1)" ]];
 then
-	echo "All the scripts successfully passed the local shell syntax check (sh/bash). "
+	echo "All the scripts successfully passed the local shell syntax check (bash/sh). "
 else
-	echo "Some of the scripts failed to pass the local shell syntax check (sh/bash). "
+	echo "Some of the scripts failed to pass the local shell syntax check (bash/sh). "
 	exit 13
 fi
 shellABFlag=${EXIT_SUCCESS}
@@ -95,7 +95,7 @@ fi
 # Compile (16--17) #
 readonly cppBinaryDirectoryPath="${srcDirectoryPath}/generators"
 readonly readTimeout=10
-readonly cppSourceDirectoryPath="cpp"
+readonly cppSourceDirectoryPath="cpp/src"
 readonly cppSourceFileName="generate.cpp"
 readonly cppSourceFilePath="${cppSourceDirectoryPath}/${cppSourceFileName}"
 readonly cppBinaryFileName="generate"
@@ -156,8 +156,8 @@ then
 			valueABI="$(echo "${entryABI}" | awk -F ', ' '{print $2}')"
 			cppBinaryFilePath="$(echo "${entryABI}" | awk -F ', ' '{print $3}')"
 			compilationOutputs="$(${keyABI}-clang++ -O3 -Wall -Wextra -Wpedantic -I "${cppSourceDirectoryPath}" "${cppSourceFilePath}" -o "${cppBinaryFilePath}" -static-libstdc++ -fPIE -pie 2>&1)"
-			returnCode=$?
-			if [[ ${EXIT_SUCCESS} == ${returnCode} && -z "${compilationOutputs}" && -f "${cppBinaryFilePath}" ]];
+			returnStatus=$?
+			if [[ ${EXIT_SUCCESS} == ${returnStatus} && -z "${compilationOutputs}" && -f "${cppBinaryFilePath}" ]];
 			then
 				echo "Successfully compiled \"${cppSourceFilePath}\" to \"${cppBinaryFilePath}\". "
 			else

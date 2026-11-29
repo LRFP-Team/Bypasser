@@ -6,7 +6,7 @@
 #include <android/api-level.h>
 #include "nlohmann/json.hpp" // https://github.com/nlohmann/json
 inline constexpr const char* MODULE_NAME = "Bypasser";
-inline constexpr const char* CPP_VERSION = "3.8.5.6+HKT20260901000000000000000";
+inline constexpr const char* CPP_VERSION = "3.8.5.6+HKT20261130000000000000000";
 inline constexpr const char* REGEX_PATTERN = "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$";
 inline constexpr const char* MODULE_ID = "bypasser";
 
@@ -80,20 +80,22 @@ class Generator
 private:
 	inline static const std::string DefaultDatabaseFilePath = "database.json";
 	inline static const LogLevel DefaultLevel = LogLevel::Info;
-	inline static const std::vector<std::string> HelpArguments{ "?", "/?", "-?", "h", "/h", "-h", "help", "/help", "--help" };
-	inline static const std::vector<std::string> InputDatabaseArguments{ "i", "/i", "-i", "inputDatabase", "/inputDatabase", "--inputDatabase" };
-	inline static const std::vector<std::string> InputTEESimulatorConfigurationArguments{ "itc", "/itc", "-itc", "inputTEESimulatorConfiguration", "inputTEESimulatorConfiguration", "inputTEESimulatorConfiguration" };
-	inline static const std::vector<std::string> LogLevelArguments{ "l", "/l", "-l", "logLevel", "/logLevel", "--logLevel" };
-	inline static const std::vector<std::string> OutputHmaV92BlacklistArguments{ "oa92b", "/oa92b", "-oa92b", "outputHmaV92Blacklist", "/outputHmaV92Blacklist", "--outputHmaV92Blacklist" };
-	inline static const std::vector<std::string> OutputHmaV92WhitelistArguments{ "oa92w", "/oa92w", "-oa92w", "outputHmaV92Whitelist", "/outputHmaV92Whitelist", "--outputHmaV92Whitelist" };
-	inline static const std::vector<std::string> OutputHmaV93BlacklistArguments{ "oa93b", "/oa93b", "-oa93b", "outputHmaV93Blacklist", "/outputHmaV93Blacklist", "--outputHmaV93Blacklist" };
-	inline static const std::vector<std::string> OutputHmaV93WhitelistArguments{ "oa93w", "/oa93w", "-oa93w", "outputHmaV93Whitelist", "/outputHmaV93Whitelist", "--outputHmaV93Whitelist" };
-	inline static const std::vector<std::string> OutputHmaossV93BlacklistArguments{ "os93b", "/os93b", "-os93b", "outputHmaossV93Blacklist", "/outputHmaossV93Blacklist", "--outputHmaossV93Blacklist" };
-	inline static const std::vector<std::string> OutputHmaossV93WhitelistArguments{ "os93w", "/os93w", "-os93w", "outputHmaossV93Whitelist", "/outputHmaossV93Whitelist", "--outputHmaossV93Whitelist" };
-	inline static const std::vector<std::string> OutputPathTesterArguments{ "op", "/op", "-op", "outputPathTester", "/outputPathTester", "--outputPathTester" };
-	inline static const std::vector<std::string> OutputTEESimulatorConfigurationArguments{ "otc", "/otc", "-otc", "outputTEESimulatorConfiguration", "outputTEESimulatorConfiguration", "outputTEESimulatorConfiguration" };
-	inline static const std::vector<std::string> OutputTrickyStoreTargetArguments{ "ot", "/ot", "-ot", "outputTrickyStoreTarget", "/outputTrickyStoreTarget", "--outputTrickyStoreTarget" };
-	inline static const std::vector<std::string> VersionArguments{ "V", "/V", "-V", "version", "/version", "--version" };
+	inline static const std::vector<std::string> HelpOptions{ "?", "/?", "-?", "h", "/h", "-h", "help", "/help", "--help" };
+	inline static const std::vector<std::string> InputDatabaseOptions{ "i", "/i", "-i", "inputDatabase", "/inputDatabase", "--inputDatabase" };
+	inline static const std::vector<std::string> InputOhMyKeymintInjectorOptions{ "ioi", "/ioi", "-ioi", "inputOhMyKeymintInjector", "/inputOhMyKeymintInjector", "--inputOhMyKeymintInjector" };
+	inline static const std::vector<std::string> InputTEESimulatorConfigurationOptions{ "itc", "/itc", "-itc", "inputTEESimulatorConfiguration", "/inputTEESimulatorConfiguration", "--inputTEESimulatorConfiguration" };
+	inline static const std::vector<std::string> LogLevelOptions{ "l", "/l", "-l", "logLevel", "/logLevel", "--logLevel" };
+	inline static const std::vector<std::string> OutputHmaV92BlacklistOptions{ "oa92b", "/oa92b", "-oa92b", "outputHmaV92Blacklist", "/outputHmaV92Blacklist", "--outputHmaV92Blacklist" };
+	inline static const std::vector<std::string> OutputHmaV92WhitelistOptions{ "oa92w", "/oa92w", "-oa92w", "outputHmaV92Whitelist", "/outputHmaV92Whitelist", "--outputHmaV92Whitelist" };
+	inline static const std::vector<std::string> OutputHmaV93BlacklistOptions{ "oa93b", "/oa93b", "-oa93b", "outputHmaV93Blacklist", "/outputHmaV93Blacklist", "--outputHmaV93Blacklist" };
+	inline static const std::vector<std::string> OutputHmaV93WhitelistOptions{ "oa93w", "/oa93w", "-oa93w", "outputHmaV93Whitelist", "/outputHmaV93Whitelist", "--outputHmaV93Whitelist" };
+	inline static const std::vector<std::string> OutputHmaossV93BlacklistOptions{ "os93b", "/os93b", "-os93b", "outputHmaossV93Blacklist", "/outputHmaossV93Blacklist", "--outputHmaossV93Blacklist" };
+	inline static const std::vector<std::string> OutputHmaossV93WhitelistOptions{ "os93w", "/os93w", "-os93w", "outputHmaossV93Whitelist", "/outputHmaossV93Whitelist", "--outputHmaossV93Whitelist" };
+	inline static const std::vector<std::string> OutputOhMyKeymintInjectorOptions{ "ooi", "/ooi", "-ooi", "outputOhMyKeymintInjector", "/outputOhMyKeymintInjector", "--outputOhMyKeymintInjector" };
+	inline static const std::vector<std::string> OutputPathTesterOptions{ "op", "/op", "-op", "outputPathTester", "/outputPathTester", "--outputPathTester" };
+	inline static const std::vector<std::string> OutputTEESimulatorConfigurationOptions{ "otc", "/otc", "-otc", "outputTEESimulatorConfiguration", "/outputTEESimulatorConfiguration", "--outputTEESimulatorConfiguration" };
+	inline static const std::vector<std::string> OutputTrickyStoreTargetOptions{ "ot", "/ot", "-ot", "outputTrickyStoreTarget", "/outputTrickyStoreTarget", "--outputTrickyStoreTarget" };
+	inline static const std::vector<std::string> VersionOptions{ "V", "/V", "-V", "version", "/version", "--version" };
 	inline static const std::regex Pattern = std::regex(REGEX_PATTERN);
 	inline static const std::vector<std::string> ApplicationPartitions{ "/data", "/product", "/system", "/system_ext", "/vendor" };
 	inline static const std::vector<std::string> ApplicationDirectoryNames{ "app", "app-private", "priv-app" };
@@ -104,6 +106,7 @@ private:
 	
 	unsigned int flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
 	std::string inputDatabaseFilePath = DefaultDatabaseFilePath;
+	std::string inputOhMyKeymintInjectorFilePath{};
 	std::string inputTEESimulatorConfigurationFilePath{};
 	LogLevel logLevel = DefaultLevel;
 	std::string outputHmaV92BlacklistFilePath{};
@@ -112,6 +115,7 @@ private:
 	std::string outputHmaV93WhitelistFilePath{};
 	std::string outputHmaossV93BlacklistFilePath{};
 	std::string outputHmaossV93WhitelistFilePath{};
+	std::string outputOhMyKeymintInjectorFilePath{};
 	std::string outputPathTesterFilePath{};
 	std::string outputTEESimulatorConfigurationFilePath{};
 	std::string outputTrickyStoreTargetFilePath{};
@@ -157,22 +161,24 @@ private:
 	{
 		std::cout << "This is a generator for the " << MODULE_NAME << " rooting-layer system module. " << std::endl << std::endl;
 		std::cout << "Options: " << std::endl;
-		std::cout << "\t" << vector2string(HelpArguments) << "\t\tPrint the help information. " << std::endl;
-		std::cout << "\t" << vector2string(InputDatabaseArguments) << " <path>\t\tSpecify the input database JSON file path. The default value is \"" << DefaultDatabaseFilePath << "\". " << std::endl;
-		std::cout << "\t" << vector2string(InputTEESimulatorConfigurationArguments) << " <path>\t\tSpecify the input TEESimulator configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(LogLevelArguments) << " <level>\t\tSpecify the log level (std::cerr) from " << logLevel2string(LogLevel::All) << " to " << logLevel2string(LogLevel::Off) << ". The default value is " << logLevel2string(DefaultLevel) << ". " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaV92BlacklistArguments) << " <path>\t\tSpecify the output HMA v92 blacklist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaV92WhitelistArguments) << " <path>\t\tSpecify the output HMA v92 whitelist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaV93BlacklistArguments) << " <path>\t\tSpecify the output HMA v93 blacklist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaV93WhitelistArguments) << " <path>\t\tSpecify the output HMA v93 whitelist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaossV93BlacklistArguments) << " <path>\t\tSpecify the output HMA-OSS v93 blacklist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputHmaossV93WhitelistArguments) << " <path>\t\tSpecify the output HMA-OSS v93 whitelist configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputPathTesterArguments) << " <path>\t\tSpecify the output path tester shell script file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputTEESimulatorConfigurationArguments) << " <path>\t\tSpecify the output TEESimulator configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(OutputTrickyStoreTargetArguments) << " <path>\t\tSpecify the output Tricky Store target text file path. " << std::endl;
-		std::cout << "\t" << vector2string(VersionArguments) << "\t\tPrint the version information. " << std::endl << std::endl;
+		std::cout << "\t" << vector2string(HelpOptions) << "\t\tPrint the help information. " << std::endl;
+		std::cout << "\t" << vector2string(InputDatabaseOptions) << " <path>\t\tSpecify the input database JSON file path. The default value is \"" << DefaultDatabaseFilePath << "\". " << std::endl;
+		std::cout << "\t" << vector2string(InputOhMyKeymintInjectorOptions) << " <path>\t\tSpecify the input OhMyKeymint injector TOML file path. " << std::endl;
+		std::cout << "\t" << vector2string(InputTEESimulatorConfigurationOptions) << " <path>\t\tSpecify the input TEESimulator configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(LogLevelOptions) << " <level>\t\tSpecify the log level (std::cerr) from " << logLevel2string(LogLevel::All) << " to " << logLevel2string(LogLevel::Off) << ". The default value is " << logLevel2string(DefaultLevel) << ". " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaV92BlacklistOptions) << " <path>\t\tSpecify the output HMA v92 blacklist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaV92WhitelistOptions) << " <path>\t\tSpecify the output HMA v92 whitelist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaV93BlacklistOptions) << " <path>\t\tSpecify the output HMA v93 blacklist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaV93WhitelistOptions) << " <path>\t\tSpecify the output HMA v93 whitelist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV93BlacklistOptions) << " <path>\t\tSpecify the output HMA-OSS v93 blacklist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV93WhitelistOptions) << " <path>\t\tSpecify the output HMA-OSS v93 whitelist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputOhMyKeymintInjectorOptions) << " <path>\t\tSpecify the output OhMyKeymint injector TOML file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputPathTesterOptions) << " <path>\t\tSpecify the output path tester shell script file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputTEESimulatorConfigurationOptions) << " <path>\t\tSpecify the output TEESimulator configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputTrickyStoreTargetOptions) << " <path>\t\tSpecify the output Tricky Store target text file path. " << std::endl;
+		std::cout << "\t" << vector2string(VersionOptions) << "\t\tPrint the version information. " << std::endl << std::endl;
 		std::cout << "Notes:" << std::endl;
-		std::cout << "\t1) All the arguments are optional and processed sequentially. If the same argument is provided multiple times, the last valid one will overwrite the previous ones. Unrecognized arguments, invalid argument values, or missing argument values will be skipped with a warning. " << std::endl;
+		std::cout << "\t1) All the options are optional. The arguments are processed sequentially. If the same option is provided multiple times, the last valid one will overwrite the previous ones. Unrecognized arguments, invalid option values, or missing option values will be skipped with a warning. " << std::endl;
 		std::cout << "\t2) If an input path is not specified, the program will use the corresponding default value. The program will return EOF (" << EOF << ") if the input database JSON file cannot be parsed. Parsing failures for other inputs will be skipped, and a warning will be issued. " << std::endl;
 		std::cout << "\t3) The program will create the parent directory for each output path if it does not exist. If ``.`` is passed for an output path, the program will print the generation result to the console. If an output path is not specified, the corresponding generation will be skipped. Only when all the requested outputs succeed will the program return EXIT_SUCCESS (" << EXIT_SUCCESS << "). Otherwise, the program will return EXIT_FAILURE (" << EXIT_FAILURE << "). " << std::endl << std::endl;
 		return;
@@ -221,7 +227,7 @@ private:
 		if (apkFile.is_open())
 		{
 			const std::streampos fileSize = apkFile.tellg();
-			if (0 == fileSize)
+			if (fileSize <= 0)
 				return false;
 			else
 			{
@@ -622,12 +628,13 @@ public:
 	{
 		
 	}
-	bool parseArguments(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
+	bool parseOptions(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
 	{
 		this->flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
 		if (resetBeforeParsing)
 		{
 			this->inputDatabaseFilePath = DefaultDatabaseFilePath;
+			this->inputOhMyKeymintInjectorFilePath.clear();
 			this->inputTEESimulatorConfigurationFilePath.clear();
 			this->logLevel = DefaultLevel;
 			this->outputHmaV92BlacklistFilePath.clear();
@@ -636,6 +643,7 @@ public:
 			this->outputHmaV93WhitelistFilePath.clear();
 			this->outputHmaossV93BlacklistFilePath.clear();
 			this->outputHmaossV93WhitelistFilePath.clear();
+			this->outputOhMyKeymintInjectorFilePath.clear();
 			this->outputPathTesterFilePath.clear();
 			this->outputTEESimulatorConfigurationFilePath.clear();
 			this->outputTrickyStoreTargetFilePath.clear();
@@ -643,13 +651,13 @@ public:
 		bool versionFlag = false, missingArgument = false;
 		std::vector<size_t> invalidArgumentIndexes{};
 		for (int i = 1; i < argc; ++i)
-			if (std::find(HelpArguments.cbegin(), HelpArguments.cend(), argv[i]) != HelpArguments.cend())
+			if (std::find(HelpOptions.cbegin(), HelpOptions.cend(), argv[i]) != HelpOptions.cend())
 			{
 				printHelp();
 				exitFlag = true;
 				return true;
 			}
-			else if (std::find(InputDatabaseArguments.cbegin(), InputDatabaseArguments.cend(), argv[i]) != InputDatabaseArguments.cend())
+			else if (std::find(InputDatabaseOptions.cbegin(), InputDatabaseOptions.cend(), argv[i]) != InputDatabaseOptions.cend())
 				if (++i < argc)
 					this->inputDatabaseFilePath = argv[i];
 				else
@@ -657,7 +665,15 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(InputTEESimulatorConfigurationArguments.cbegin(), InputTEESimulatorConfigurationArguments.cend(), argv[i]) != InputTEESimulatorConfigurationArguments.cend())
+			else if (std::find(InputOhMyKeymintInjectorOptions.cbegin(), InputOhMyKeymintInjectorOptions.cend(), argv[i]) != InputOhMyKeymintInjectorOptions.cend())
+				if (++i < argc)
+					this->inputOhMyKeymintInjectorFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
+			else if (std::find(InputTEESimulatorConfigurationOptions.cbegin(), InputTEESimulatorConfigurationOptions.cend(), argv[i]) != InputTEESimulatorConfigurationOptions.cend())
 				if (++i < argc)
 					this->inputTEESimulatorConfigurationFilePath = argv[i];
 				else
@@ -665,7 +681,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(LogLevelArguments.cbegin(), LogLevelArguments.cend(), argv[i]) != LogLevelArguments.cend())
+			else if (std::find(LogLevelOptions.cbegin(), LogLevelOptions.cend(), argv[i]) != LogLevelOptions.cend())
 				if (++i < argc)
 					switch (argv[i][0])
 					{
@@ -703,7 +719,7 @@ public:
 						break;
 					default:
 					{
-						const unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
+						constexpr const unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
 						if constexpr (/*0 <= lowerBound && */lowerBound <= upperBound && upperBound <= 9)
 						{
 							const unsigned char x = argv[i][0] >= '0' ? static_cast<unsigned char>(argv[i][0]) - '0' : static_cast<unsigned char>(argv[i][0]);
@@ -722,7 +738,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV92BlacklistArguments.cbegin(), OutputHmaV92BlacklistArguments.cend(), argv[i]) != OutputHmaV92BlacklistArguments.cend())
+			else if (std::find(OutputHmaV92BlacklistOptions.cbegin(), OutputHmaV92BlacklistOptions.cend(), argv[i]) != OutputHmaV92BlacklistOptions.cend())
 				if (++i < argc)
 					this->outputHmaV92BlacklistFilePath = argv[i];
 				else
@@ -730,7 +746,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV92WhitelistArguments.cbegin(), OutputHmaV92WhitelistArguments.cend(), argv[i]) != OutputHmaV92WhitelistArguments.cend())
+			else if (std::find(OutputHmaV92WhitelistOptions.cbegin(), OutputHmaV92WhitelistOptions.cend(), argv[i]) != OutputHmaV92WhitelistOptions.cend())
 				if (++i < argc)
 					this->outputHmaV92WhitelistFilePath = argv[i];
 				else
@@ -738,7 +754,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV93BlacklistArguments.cbegin(), OutputHmaV93BlacklistArguments.cend(), argv[i]) != OutputHmaV93BlacklistArguments.cend())
+			else if (std::find(OutputHmaV93BlacklistOptions.cbegin(), OutputHmaV93BlacklistOptions.cend(), argv[i]) != OutputHmaV93BlacklistOptions.cend())
 				if (++i < argc)
 					this->outputHmaV93BlacklistFilePath = argv[i];
 				else
@@ -746,7 +762,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV93WhitelistArguments.cbegin(), OutputHmaV93WhitelistArguments.cend(), argv[i]) != OutputHmaV93WhitelistArguments.cend())
+			else if (std::find(OutputHmaV93WhitelistOptions.cbegin(), OutputHmaV93WhitelistOptions.cend(), argv[i]) != OutputHmaV93WhitelistOptions.cend())
 				if (++i < argc)
 					this->outputHmaV93WhitelistFilePath = argv[i];
 				else
@@ -754,7 +770,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaossV93BlacklistArguments.cbegin(), OutputHmaossV93BlacklistArguments.cend(), argv[i]) != OutputHmaossV93BlacklistArguments.cend())
+			else if (std::find(OutputHmaossV93BlacklistOptions.cbegin(), OutputHmaossV93BlacklistOptions.cend(), argv[i]) != OutputHmaossV93BlacklistOptions.cend())
 				if (++i < argc)
 					this->outputHmaossV93BlacklistFilePath = argv[i];
 				else
@@ -762,7 +778,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaossV93WhitelistArguments.cbegin(), OutputHmaossV93WhitelistArguments.cend(), argv[i]) != OutputHmaossV93WhitelistArguments.cend())
+			else if (std::find(OutputHmaossV93WhitelistOptions.cbegin(), OutputHmaossV93WhitelistOptions.cend(), argv[i]) != OutputHmaossV93WhitelistOptions.cend())
 				if (++i < argc)
 					this->outputHmaossV93WhitelistFilePath = argv[i];
 				else
@@ -770,7 +786,15 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputPathTesterArguments.cbegin(), OutputPathTesterArguments.cend(), argv[i]) != OutputPathTesterArguments.cend())
+			else if (std::find(OutputOhMyKeymintInjectorOptions.cbegin(), OutputOhMyKeymintInjectorOptions.cend(), argv[i]) != OutputOhMyKeymintInjectorOptions.cend())
+				if (++i < argc)
+					this->outputOhMyKeymintInjectorFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
+			else if (std::find(OutputPathTesterOptions.cbegin(), OutputPathTesterOptions.cend(), argv[i]) != OutputPathTesterOptions.cend())
 				if (++i < argc)
 					this->outputPathTesterFilePath = argv[i];
 				else
@@ -778,7 +802,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputTEESimulatorConfigurationArguments.cbegin(), OutputTEESimulatorConfigurationArguments.cend(), argv[i]) != OutputTEESimulatorConfigurationArguments.cend())
+			else if (std::find(OutputTEESimulatorConfigurationOptions.cbegin(), OutputTEESimulatorConfigurationOptions.cend(), argv[i]) != OutputTEESimulatorConfigurationOptions.cend())
 				if (++i < argc)
 					this->outputTEESimulatorConfigurationFilePath = argv[i];
 				else
@@ -786,7 +810,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputTrickyStoreTargetArguments.cbegin(), OutputTrickyStoreTargetArguments.cend(), argv[i]) != OutputTrickyStoreTargetArguments.cend())
+			else if (std::find(OutputTrickyStoreTargetOptions.cbegin(), OutputTrickyStoreTargetOptions.cend(), argv[i]) != OutputTrickyStoreTargetOptions.cend())
 				if (++i < argc)
 					this->outputTrickyStoreTargetFilePath = argv[i];
 				else
@@ -794,7 +818,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(VersionArguments.cbegin(), VersionArguments.cend(), argv[i]) != VersionArguments.cend())
+			else if (std::find(VersionOptions.cbegin(), VersionOptions.cend(), argv[i]) != VersionOptions.cend())
 				versionFlag = true;
 			else
 				invalidArgumentIndexes.push_back(i);
@@ -833,7 +857,7 @@ public:
 			}
 		}
 	}
-	bool parseArguments(int argc, char* argv[], bool& exitFlag) { return this->parseArguments(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
+	bool parseOptions(int argc, char* argv[], bool& exitFlag) { return this->parseOptions(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
 	bool parseJSON() // 0b 0000 0000 0000 0000 0001 | 0b 0000 0000 0000 0000 0010 -> 0b 0000 0000 0000 0000 0011
 	{
 		if (this->flag & 1/* 0b 0000 0000 0000 0000 0001 */)
@@ -1086,7 +1110,10 @@ public:
 									if (std::regex_match(entryIt.key(), Pattern) && entryIt.value().is_boolean())
 										++entryIt;
 									else
+									{
 										entryIt = this->j["T"].erase(entryIt);
+										++removedEntryCount;
+									}
 								if (1 == removedEntryCount)
 									this->print("An entry in $T$ is invalid, which has been removed. ", LogLevel::Warning);
 								else if (removedEntryCount)
@@ -1181,7 +1208,7 @@ public:
 				this->flag |= 3840/* 0b 0000 0000 1111 0000 0000 */;
 			else
 			{
-				this->flag &= 61695/* 0b 0000 1111 0000 1111 1111 */;
+				this->flag &= 1044735/* 0b 1111 1111 0000 1111 1111 */;
 				
 				/* hmaConfiguration */
 				nlohmann::ordered_json hmaConfiguration{};
@@ -1559,7 +1586,7 @@ public:
 				this->flag |= 12288/* 0b 0000 0011 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 53247/* 0b 0000 1100 1111 1111 1111 */;
+				this->flag &= 1036287/* 0b 1111 1100 1111 1111 1111 */;
 				
 				/* hmaossConfiguration */
 				nlohmann::ordered_json hmaossConfiguration{};
@@ -1859,7 +1886,7 @@ public:
 				this->flag |= 16384 /* 0b 0000 0100 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 49151/* 0b 0000 1011 1111 1111 1111 */;
+				this->flag &= 1032191/* 0b 1111 1011 1111 1111 1111 */;
 				std::string shellScript = "#!/system/bin/sh\n"
 				"readonly EXIT_SUCCESS=0\n"
 				"readonly EXIT_FAILURE=1\n"
@@ -1962,7 +1989,7 @@ public:
 				this->flag |= 32768/* 0b 0000 1000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 32767/* 0b 0000 0111 1111 1111 1111 */;
+				this->flag &= 1015807/* 0b 1111 0111 1111 1111 1111 */;
 				std::vector<std::string> targetPackageNames{};
 				for (const nlohmann::json& value : this->j["C"][""])
 					targetPackageNames.push_back(value.get<std::string>());
@@ -2036,7 +2063,7 @@ public:
 				this->flag |= 196608/* 0b 0011 0000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 65535/* 0b 0000 1111 1111 1111 1111 */;
+				this->flag &= 851967/* 0b 1100 1111 1111 1111 1111 */;
 				std::vector<std::string> targetPackageNames{};
 				for (const nlohmann::json& value : this->j["C"][""])
 					targetPackageNames.push_back(value.get<std::string>());
@@ -2063,7 +2090,7 @@ public:
 					}
 				nlohmann::json TEESimulatorConfiguration = nlohmann::json::object();
 				if (this->inputTEESimulatorConfigurationFilePath.empty() || "." == this->inputTEESimulatorConfigurationFilePath)
-					this->flag |= 65536 /* 0b 0001 0000 0000 0000 0000 */;
+					this->flag |= 65536/* 0b 0001 0000 0000 0000 0000 */;
 				else
 					try
 					{
@@ -2077,7 +2104,7 @@ public:
 							else
 							{
 								TEESimulatorConfiguration = nlohmann::json::object();
-								this->print("The input TEESimulator configuration file did not contain a dictionary with the key \"profiles\". ", LogLevel::Error);
+								this->print("The input TEESimulator configuration JSON file did not contain a dictionary with the key \"profiles\". ", LogLevel::Error);
 							}
 						}
 						else
@@ -2141,6 +2168,264 @@ public:
 			return false;
 		}
 	}
+	bool generateOhMyKeymintInjector() // 0b 00?? ???? ???? 1111 1111 | 0b 0100 0000 0000 0000 0000 -> 0b 01?? ???? ???? 1111 1111
+	{
+		if (this->checkInputFlags())
+		{
+			if (this->outputOhMyKeymintInjectorFilePath.empty())
+				this->flag |= 786432/* 0b 1100 0000 0000 0000 0000 */;
+			else
+			{
+				this->flag &= 262143/* 0b 0011 1111 1111 1111 1111 */;
+				std::vector<std::string> targetPackageNames{};
+				for (const nlohmann::json& value : this->j["C"][""])
+					targetPackageNames.push_back(value.get<std::string>());
+				for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
+					for (const nlohmann::json& value : entryIt.value())
+						targetPackageNames.push_back(value.get<std::string>());
+				for (const nlohmann::json& value : this->j["D"])
+					targetPackageNames.push_back(value.get<std::string>());
+				for (const nlohmann::json& value : this->j["M"])
+					targetPackageNames.push_back(value.get<std::string>());
+				for (const nlohmann::json& value : this->j["S"])
+					targetPackageNames.push_back(value.get<std::string>());
+				for (nlohmann::json::const_iterator entryIt = this->j["T"].cbegin(); entryIt != this->j["T"].cend(); ++entryIt)
+					if (entryIt.value().get<bool>())
+						targetPackageNames.push_back(entryIt.key());
+				std::sort(targetPackageNames.begin(), targetPackageNames.end());
+				targetPackageNames.erase(std::unique(targetPackageNames.begin(), targetPackageNames.end()), targetPackageNames.end());
+				for (nlohmann::json::const_iterator entryIt = this->j["T"].cbegin(); entryIt != this->j["T"].cend(); ++entryIt)
+					if (!entryIt.value().get<bool>())
+					{
+						const std::vector<std::string>::iterator position = std::find(targetPackageNames.begin(), targetPackageNames.end(), entryIt.key());
+						if (targetPackageNames.end() != position)
+							targetPackageNames.erase(position);
+					}
+				std::string line{};
+				std::vector<std::string> OhMyKeymintInjector{};
+				size_t scopeStartingIndex = (size_t)(-1), scopeEndingIndex = (size_t)(-1);
+				if (this->inputOhMyKeymintInjectorFilePath.empty() || "." == this->inputOhMyKeymintInjectorFilePath)
+					this->flag |= 262144/* 0b 0100 0000 0000 0000 0000 */;
+				else
+					try
+					{
+						std::ifstream inputOhMyKeymintInjectorFile(this->inputOhMyKeymintInjectorFilePath);
+						if (inputOhMyKeymintInjectorFile.is_open())
+						{
+							while (std::getline(inputOhMyKeymintInjectorFile, line))
+							{
+								if (!line.empty() && line.back() == '\r')
+									line.pop_back();
+								const size_t lineLength = line.length();
+								unsigned char lineFlag = ((size_t)(-1) == scopeStartingIndex) ? 1 : (((size_t)(-1) == scopeEndingIndex) ? 5 : 1), quoted = 0;
+								for (size_t index = 0; index < lineLength && lineFlag; ++index)
+									switch (line[index])
+									{
+									case '\t':
+									case ' ':
+										break;
+									case '\"':
+										if (1 == lineFlag)
+											if (
+												++index < lineLength && 's' == line[index]
+												&& ++index < lineLength && 'c' == line[index]
+												&& ++index < lineLength && 'o' == line[index]
+												&& ++index < lineLength && 'p' == line[index]
+												&& ++index < lineLength && 'e' == line[index]
+												&& ++index < lineLength && '\"' == line[index]
+											)
+												++lineFlag;
+											else
+												lineFlag = 0;
+										else if (4 == lineFlag || 5 == lineFlag)
+										{
+											if (0 == quoted)
+												quoted = '\"';
+											else if ('\"' == quoted)
+												quoted = 0;
+										}
+										else
+											lineFlag = 0;
+										break;
+									case '#':
+										if (!quoted)
+											index = lineLength;
+										break;
+									case '\'':
+										if (1 == lineFlag)
+											if (
+												++index < lineLength && 's' == line[index]
+												&& ++index < lineLength && 'c' == line[index]
+												&& ++index < lineLength && 'o' == line[index]
+												&& ++index < lineLength && 'p' == line[index]
+												&& ++index < lineLength && 'e' == line[index]
+												&& ++index < lineLength && '\'' == line[index]
+											)
+												++lineFlag;
+											else
+												lineFlag = 0;
+										else if (4 == lineFlag || 5 == lineFlag)
+										{
+											if (0 == quoted)
+												quoted = '\'';
+											else if ('\'' == quoted)
+												quoted = 0;
+										}
+										else
+											lineFlag = 0;
+										break;
+									case ',':
+										if (!quoted && 4 != lineFlag && 5 != lineFlag)
+											lineFlag = 0;
+										break;
+									case '=':
+										if (!quoted)
+										{
+											if (2 == lineFlag)
+												++lineFlag;
+											else
+												lineFlag = 0;
+										}
+										break;
+									case '[':
+										if (!quoted)
+										{
+											if (3 == lineFlag)
+												++lineFlag;
+											else
+												lineFlag = 0;
+										}
+										break;
+									case '\\':
+										if ('\"' == quoted)
+											++index;
+										else if ('\'' != quoted)
+											lineFlag = 0;
+										break;
+									case ']':
+										if (!quoted)
+											lineFlag = 4 == lineFlag || 5 == lineFlag ? 6 : 0;
+										break;
+									case 's':
+										if (!quoted)
+										{
+											if (
+												1 == lineFlag
+												&& ++index < lineLength && 'c' == line[index]
+												&& ++index < lineLength && 'o' == line[index]
+												&& ++index < lineLength && 'p' == line[index]
+												&& ++index < lineLength && 'e' == line[index]
+											)
+												++lineFlag;
+											else
+												lineFlag = 0;
+										}
+										break;
+									default:
+										if (!quoted)
+											lineFlag = 0;
+										break;
+									}
+								if (6 == lineFlag)
+									if ((size_t)(-1) == scopeStartingIndex && (size_t)(-1) == scopeEndingIndex) // [] in the same line
+									{
+										scopeStartingIndex = OhMyKeymintInjector.size();
+										scopeEndingIndex = OhMyKeymintInjector.size();
+									}
+									else if ((size_t)(-1) != scopeStartingIndex && (size_t)(-1) == scopeEndingIndex) // only ]
+										scopeEndingIndex = OhMyKeymintInjector.size();
+									else
+									{
+										this->print("Failed to parse the input OhMyKeymint injector TOML file \"" + this->inputOhMyKeymintInjectorFilePath + "\" due to an invalid \']\' character. ", LogLevel::Error);
+										OhMyKeymintInjector.clear();
+										break;
+									}
+								else if (4 == lineFlag) // scope = [
+									if ((size_t)(-1) == scopeStartingIndex && (size_t)(-1) == scopeEndingIndex)
+										scopeStartingIndex = OhMyKeymintInjector.size();
+									else
+									{
+										this->print("Failed to parse the input OhMyKeymint injector TOML file \"" + this->inputOhMyKeymintInjectorFilePath + "\" due to a repeated \"scope\" field. ", LogLevel::Error);
+										OhMyKeymintInjector.clear();
+										break;
+									}
+								else if (5 != lineFlag && (size_t)(-1) != scopeStartingIndex && (size_t)(-1) == scopeEndingIndex)
+								{
+									this->print("Failed to parse the input OhMyKeymint injector TOML file \"" + this->inputOhMyKeymintInjectorFilePath + "\" due to an invalid element in the \"scope\" array. ", LogLevel::Error);
+									OhMyKeymintInjector.clear();
+									break;
+								}
+								OhMyKeymintInjector.push_back(line);
+							}
+							if (inputOhMyKeymintInjectorFile.bad())
+							{
+								OhMyKeymintInjector.clear();
+								this->print("Failed to read the input OhMyKeymint injector file \"" + this->inputOhMyKeymintInjectorFilePath + "\" due to an I/O error. ", LogLevel::Error);
+							}
+							else if ((size_t)(-1) != scopeStartingIndex && (size_t)(-1) != scopeEndingIndex && scopeStartingIndex <= scopeEndingIndex)
+								this->flag |= 262144 /* 0b 0100 0000 0000 0000 0000 */;
+							else
+							{
+								OhMyKeymintInjector.clear();
+								this->print("The input OhMyKeymint injector file did not contain a suitable \"scope\" field. ", LogLevel::Error);
+							}
+							inputOhMyKeymintInjectorFile.close();
+						}
+						else
+							this->print("Failed to open the input OhMyKeymint injector TOML file. ", LogLevel::Error);
+					}
+					catch (...)
+					{
+						this->print("Failed to parse the input OhMyKeymint injector TOML file. ", LogLevel::Error);
+					}
+				if (OhMyKeymintInjector.empty())
+				{
+					scopeStartingIndex = 0;
+					scopeEndingIndex = 0;
+				}
+				else
+					OhMyKeymintInjector.erase(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeStartingIndex), OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeEndingIndex + 1));
+				std::vector<std::string> scopeString{};
+				scopeString.push_back("scope = [");
+				for (const std::string& targetPackageName : targetPackageNames)
+					scopeString.push_back("  \"" + targetPackageName + "\",");
+				scopeString.push_back("]");
+				OhMyKeymintInjector.insert(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeEndingIndex), scopeString.begin(), scopeString.end());
+				if ("." == this->outputOhMyKeymintInjectorFilePath)
+				{
+					for (const std::string& line : OhMyKeymintInjector)
+						std::cout << line << std::endl;
+					this->flag |= 524288/* 0b 1000 0000 0000 0000 0000 */;
+				}
+				else if (handleDirectory(this->outputOhMyKeymintInjectorFilePath))
+					try
+					{
+						std::ofstream outputOhMyKeymintInjectorFile(this->outputOhMyKeymintInjectorFilePath);
+						if (outputOhMyKeymintInjectorFile.is_open())
+						{
+							for (const std::string& line : OhMyKeymintInjector)
+								outputOhMyKeymintInjectorFile << line << std::endl;
+							outputOhMyKeymintInjectorFile.close();
+							this->flag |= 524288/* 0b 1000 0000 0000 0000 0000 */;
+						}
+						else
+							this->print("Failed to open the output OhMyKeymint injector TOML file. ", LogLevel::Error);
+					}
+					catch (...)
+					{
+						this->print("Failed to generate the output OhMyKeymint injector TOML file. ", LogLevel::Error);
+					}
+				else
+					this->print("Failed to handle the parent directory for the output OhMyKeymint injector TOML file. ", LogLevel::Error);
+			}
+			return this->flag & 524288/* 0b 1000 0000 0000 0000 0000 */ && this->flag & 262144/* 0b 0100 0000 0000 0000 0000 */ && this->checkInputFlags();
+		}
+		else
+		{
+			this->print("Please parse the input database JSON file and conduct the local scanning before generating the Tricky Store target text file. ", LogLevel::Error);
+			return false;
+		}
+	}
 	unsigned int getFlag() const
 	{
 		return this->flag;
@@ -2148,12 +2433,11 @@ public:
 };
 
 
-
 int main(int argc, char* argv[])
 {
 	Generator generator{};
 	bool exitFlag = false;
-	const bool parsingFlag = generator.parseArguments(argc, argv, exitFlag);
+	const bool parsingFlag = generator.parseOptions(argc, argv, exitFlag);
 	if (exitFlag)
 		return EXIT_SUCCESS;
 	else if (parsingFlag && generator.parseJSON() && generator.scanApplicationDirectories())
@@ -2163,6 +2447,7 @@ int main(int argc, char* argv[])
 		generationFlag = generator.generatePathTester() && generationFlag;
 		generationFlag = generator.generateTrickyStoreTarget() && generationFlag;
 		generationFlag = generator.generateTEESimulatorConfiguration() && generationFlag;
+		generationFlag = generator.generateOhMyKeymintInjector() && generationFlag;
 		return generationFlag ? EXIT_SUCCESS : EXIT_FAILURE;
 	}
 	else

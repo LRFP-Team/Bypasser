@@ -28,7 +28,7 @@ Meanwhile, please only install a metamodule when other rooting-layer system modu
 
 The implementation and bypassing of these environments should be challenging and complex procedures. 
 Users should learn related knowledge before taking these actions. 
-Relying on one-key solutions or paying others for remote or onsite LRFP environment implementation, detection, or bypassing without knowing the principles is incorrect. 
+Relying on one-key solutions or paying others for remote or face-to-face LRFP environment implementation, detection, or bypassing without knowing the principles is incorrect. 
 
 The updates for this module can be divided into module updates and regular updates. All module updates are written in [./Release](./Release) instead of GitHub releases. 
 Unless otherwise specified, regular updates by pressing the ``action`` button in the root manager are adequate to keep up with the latest bypassing solutions. 
@@ -51,6 +51,11 @@ Here, we express our faithful gratitude to all LRFP-related developers, especial
 
 We also sincerely thank [@pumPCin](https://github.com/pumPCin) for providing old configuration directories of HMA and its variants in [https://github.com/pumPCin/HMAL/issues/50](https://github.com/pumPCin/HMAL/issues/50). 
 
+## Declarement
+
+Except for ``generate.cpp``, all the sources under ``cpp/src`` are written by Generative Artificial Intelligence (GenAI). 
+Except for these sources, all the files developed based on the Magisk module template are written by humans using Windows Notepad and Visual Studio. 
+
 ## Licensing
 
 This repository is under the ``GPL-3.0`` license. 
@@ -59,4 +64,4 @@ The A/B architecture is implemented for the dynamic updating of ``action``.
 
 ## Warning
 
-Since the project is still developing, please do not install this module for daily use until this warning is removed. 
+Since the project is still under development, please do not install this module for daily use until this warning is removed. 
