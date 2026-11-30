@@ -4,7 +4,7 @@
 #include <vector>
 #include <regex>
 #include <android/api-level.h>
-#include "nlohmann/json.hpp" // https://github.com/nlohmann/json
+#include "json.hpp" // https://github.com/nlohmann/json
 inline constexpr const char* MODULE_NAME = "Bypasser";
 inline constexpr const char* CPP_VERSION = "3.8.5.6+HKT20261130000000000000000";
 inline constexpr const char* REGEX_PATTERN = "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$";

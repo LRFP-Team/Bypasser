@@ -15,7 +15,8 @@ jobs:
         uses: actions/checkout@v6
         with:
           sparse-checkout: |
-            cpp
+            cpp/build.sh
+            cpp/src
             src
             build.sh
       
@@ -39,6 +40,23 @@ jobs:
           echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME}" >> "${GITHUB_ENV}"
           echo "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "${GITHUB_PATH}"
       
+      - name: Update the JSON dependency
+        run: |
+          cd "${{ github.workspace }}"
+          cppSrcDirectoryPath="cpp/src"
+          tmpFileName="json.tmp"
+          tmpFilePath="${cppSrcDirectoryPath}/${tmpFileName}"
+          hppFileName="json.hpp"
+          hppFilePath="${cppSrcDirectoryPath}/${hppFileName}"
+          rm -f "${tmpFilePath}"
+          curl --remove-on-error -fsSL -o "${tmpFilePath}" "https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp" || true
+          if [[ -f "${tmpFilePath}" ]] && grep -qF 'NLOHMANN_JSON_VERSION' "${tmpFilePath}";
+          then
+            mv "${tmpFilePath}" "${hppFilePath}"
+          else
+            rm -f "${tmpFilePath}"
+          fi
+      
       - name: Build
         run: |
           cd "${{ github.workspace }}"
@@ -50,7 +68,7 @@ jobs:
         id: artifact
         run: |
           cd "${{ github.workspace }}"
-          artifact="$(basename "$(find Release -type f | sort | tail -1)")"
+          artifact="$(basename "$(find Release -type f | sort -V | tail -1)")"
           echo "artifact=${artifact}" >> "${GITHUB_OUTPUT}"
       
       - name: Upload the artifact
