@@ -4,12 +4,16 @@ This is a developing rooting-layer system module for systematically bypassing en
 
 This module will only take effect when users install it or click the ``action`` button. The currently supported features are as follows. 
 
-- Welcome (0b00000X): Perform built-in configurations for this module. 
-- Update (0b0000X0): Perform regular dynamic updates for ``actionA.sh``/``actionB.sh``, the specified generator, and the web UI, including the database. Network access to GitHub is required. 
-- Zygisk Traces (0b000X00): Deploy correct configurations for different Zygisk solutions according to the Zygisk implementation, Shamiko, NoHello, and Zygisk Assistant modules used. 
-- HMA Configurations (0b00X000): Generate relevant configurations for HMA and its variants based on the cloud database and local packages. Remove old configuration directories of HMA and its variants if the action is confirmed by users. Users are required to manually import the configurations via HMA or one of its variants. 
-- Tricky Store Configurations (0b0X0000): Generate configurations for Tricky Store and its variants, including TEESimulator 4.x that uses a JSON file, based on the cloud database. The configurations will be written directly to the corresponding files. 
-- Shell (0bX00000): Perform some shell commands. Please check ``actionA.sh`` for details. 
+- Welcome (0b0000X): Perform built-in configurations for this module. 
+- Update (0b000X0): Perform regular dynamic updates for ``actionA.sh``/``actionB.sh``, the specified generator, and the web UI, including the database. Network access to GitHub is required. 
+- Zygisk Traces (0b00X00): Deploy correct configurations for different Zygisk solutions according to the Zygisk implementation, Shamiko, NoHello, and Zygisk Assistant modules used. 
+- Generation (0b0X000): Generate relevant configurations for the following items based on the cloud database and local packages. Remove old configuration directories of HMA and its variants if the action is confirmed by users. Users are required to manually import the configurations via HMA or one of its variants. 
+  - HMA (Configurations 92 and 93)
+  - HMA-OSS (Configuration 93)
+  - Tricky Store (``${adbDirectory}/tricky_store`` -> ``${adbDirectory}/tricky_store/target.txt``)
+  - TEESimulator 4.x (``${adbDirectory}/teesim/config.json``)
+  - OhMyKeymint (``${adbDirectory}/omk/omkdata/injector.toml``)
+- Shell (0bX0000): Perform some shell commands. Please check ``actionA.sh`` for details. 
   - Disable sensitive applications automatically installed by Google. 
   - Handle sensitive policies and properties. 
   - Disable ``adb_root`` and enable ``selinux_hide`` if ``ksud`` is available. 
@@ -30,7 +34,7 @@ The implementation and bypassing of these environments should be challenging and
 Users should learn related knowledge before taking these actions. 
 Relying on one-key solutions or paying others for remote or face-to-face LRFP environment implementation, detection, or bypassing without knowing the principles is incorrect. 
 
-The updates for this module can be divided into module updates and regular updates. All module updates are written in [./Release](./Release) instead of GitHub releases. 
+The updates for this module can be divided into module updates and regular updates. All module updates are written in [./builds](./builds) instead of GitHub releases. 
 Unless otherwise specified, regular updates by pressing the ``action`` button in the root manager are adequate to keep up with the latest bypassing solutions. 
 Users can also use the web UI to update the specified shell script, which is also part of regular updates. 
 Whether an update commit is a module update or a regular update, the time in the commit message is always based on HKT (UTC+8). 
@@ -54,7 +58,7 @@ We also sincerely thank [@pumPCin](https://github.com/pumPCin) for providing old
 ## Declarement
 
 Except for ``generate.cpp``, all the sources under ``cpp/src`` are written by Generative Artificial Intelligence (GenAI). 
-Except for these sources, all the files developed based on the Magisk module template are written by humans using Windows Notepad and Visual Studio. 
+Except for these sources, files brought from the Magisk module template, and ``nlohmann::json``, all the files are written by humans using Windows Notepad and Visual Studio. 
 
 ## Licensing
 

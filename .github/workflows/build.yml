@@ -68,12 +68,32 @@ jobs:
         id: artifact
         run: |
           cd "${{ github.workspace }}"
-          artifact="$(basename "$(find Release -type f | sort -V | tail -1)")"
+          artifact="$(basename "$(find builds -type f | sort -V | tail -1)")"
           echo "artifact=${artifact}" >> "${GITHUB_OUTPUT}"
       
       - name: Upload the artifact
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ github.workspace }}/Release/${{ steps.artifact.outputs.artifact }}
+          path: ${{ github.workspace }}/builds/${{ steps.artifact.outputs.artifact }}
           archive: false
           if-no-files-found: error
+      
+      - name: Build CPP
+        run: |
+          cd "${{ github.workspace }}/cpp"
+          chmod 744 ./build.sh && ./build.sh
+        env:
+          TZ: 'Asia/Hong_Kong'
+      
+      - name: Upload BIN
+        uses: actions/upload-artifact@v7
+        with:
+          name: bin
+          path: ${{ github.workspace }}/cpp/bin/
+          if-no-files-found: warn
+      
+      - name: Print the home directory tree on failure
+        if: failure()
+        run: |
+          cd "${HOME}"
+          tree

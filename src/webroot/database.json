@@ -1278,6 +1278,7 @@
 		"io.github.gythialy.sporteditor",
 		"io.github.h1ddenadm1n.keepmusicplaying",
 		"io.github.h465855hgg.toastblocker",
+		"io.github.hackwoodl.douyinfocus",
 		"io.github.halcyon2026928.floatdeco",
 		"io.github.halcyon2026928.freewindow",
 		"io.github.hao1196561270.CarPlusUnlocker",
@@ -1287,6 +1288,7 @@
 		"io.github.haperwu.qqmoremd",
 		"io.github.hashxxl.chatgptspeaker",
 		"io.github.hehe15855.dshxpandh",
+		"io.github.hexue3.oupao",
 		"io.github.highwindbr.aaxp",
 		"io.github.hmqyhm.focuspenpro",
 		"io.github.hmqyhm.hyperoskeyboardfix",
@@ -1322,6 +1324,7 @@
 		"io.github.imroxy2222.lsp_colorOSRecord",
 		"io.github.imroxy2222.lsp_coloros17cyclebattery",
 		"io.github.imroxy2222.lsp_hongguoenhance",
+		"io.github.includewins0ck2.noads360",
 		"io.github.internetbugs.helper798",
 		"io.github.internetbugs.localainotif",
 		"io.github.invalidsudo.nocharginganimation",
@@ -1380,6 +1383,7 @@
 		"io.github.lamin_sudo.halo",
 		"io.github.lamprose.mi_ultra",
 		"io.github.lanrhyme.wetypekaomoji",
+		"io.github.laobilaxi233.vanstep",
 		"io.github.lcebot.clipsync",
 		"io.github.lcebot.ferryqr",
 		"io.github.lcebot.miscannerenhanced",
@@ -1495,6 +1499,7 @@
 		"io.github.pangziqiang.sharenolimit",
 		"io.github.panjiaben.lingxi",
 		"io.github.pbzin.googlephotosmod",
+		"io.github.peacegm365.dlmanagerenhance",
 		"io.github.peiyingyao.chatgptvoiceroute",
 		"io.github.pgntgz.clipbait",
 		"io.github.pigerzhu.onelab",
@@ -1628,6 +1633,7 @@
 		"io.github.wumisc.antiburn",
 		"io.github.wumisc.rgbbeat",
 		"io.github.wumisc.safewalk",
+		"io.github.wumisc.standardizer",
 		"io.github.wuqiao309.clearapp",
 		"io.github.wxmyyds.discordautotranslate",
 		"io.github.wzhy.xaudiocapture",
@@ -2038,5 +2044,5 @@
 		"com.bochk.bocpay": false
 	},
 	"U": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$",
-	"V": "3.8.5.6+HKT20261130035942039405482"
+	"V": "3.8.5.6+HKT20261130234737678195337"
 }

@@ -99,21 +99,18 @@ readonly cppSourceDirectoryPath="cpp/src"
 readonly cppSourceFileName="generate.cpp"
 readonly cppSourceFilePath="${cppSourceDirectoryPath}/${cppSourceFileName}"
 readonly cppBinaryFileName="generate"
-
-tripleABI=(
-	"aarch64-linux-android21, arm64-v8a"
-	"armv7a-linux-androideabi21, armeabi-v7a"
-	"x86_64-linux-android21, x86_64"
-	"i686-linux-android21, x86"
+readonly ARCHITECTURE_COMPILER_MAPPINGS=(
+	"arm64-v8a:aarch64-linux-android21-clang++"
+	"armeabi-v7a:armv7a-linux-androideabi21-clang++"
+	"x86_64:x86_64-linux-android21-clang++"
+	"x86:i686-linux-android21-clang++"
 )
+
 compilationFlag=${EXIT_SUCCESS}
-for i in "${!tripleABI[@]}";
+for entryABI in "${ARCHITECTURE_COMPILER_MAPPINGS[@]}";
 do
-	entryABI="${tripleABI[$i]}"
-	keyABI="${entryABI%,*}"
-	valueABI="${entryABI#*, }"
-	cppBinaryFilePath="${cppBinaryDirectoryPath}/${cppBinaryFileName}_${valueABI}"
-	tripleABI[${i}]="${entryABI}, ${cppBinaryFilePath}"
+	architecture="${entryABI%:*}"
+	cppBinaryFilePath="${cppBinaryDirectoryPath}/${cppBinaryFileName}_${architecture}"
 	if [[ ! -f "${cppBinaryFilePath}" ]];
 	then
 		compilationFlag=${EXIT_FAILURE}
@@ -150,12 +147,12 @@ then
 	then
 		echo "Successfully prepared the directory \"${cppBinaryDirectoryPath}\". "
 		compilationFlag=${EXIT_SUCCESS}
-		for entryABI in "${tripleABI[@]}";
+		for entryABI in "${ARCHITECTURE_COMPILER_MAPPINGS[@]}";
 		do
-			keyABI="$(echo "${entryABI}" | awk -F ', ' '{print $1}')"
-			valueABI="$(echo "${entryABI}" | awk -F ', ' '{print $2}')"
-			cppBinaryFilePath="$(echo "${entryABI}" | awk -F ', ' '{print $3}')"
-			compilationOutputs="$(${keyABI}-clang++ -O3 -Wall -Wextra -Wpedantic -I "${cppSourceDirectoryPath}" "${cppSourceFilePath}" -o "${cppBinaryFilePath}" -static-libstdc++ -fPIE -pie 2>&1)"
+			architecture="${entryABI%:*}"
+			compiler="${entryABI#*:}"
+			cppBinaryFilePath="${cppBinaryDirectoryPath}/${cppBinaryFileName}_${architecture}"
+			compilationOutputs="$("${compiler}" -O3 -Wall -Wextra -Wpedantic -I "${cppSourceDirectoryPath}" "${cppSourceFilePath}" -o "${cppBinaryFilePath}" -static-libstdc++ -fPIE -pie 2>&1)"
 			returnStatus=$?
 			if [[ ${EXIT_SUCCESS} == ${returnStatus} && -z "${compilationOutputs}" && -f "${cppBinaryFilePath}" ]];
 			then
@@ -195,7 +192,7 @@ author=LRFP Team\n\
 description=This is a developing rooting-layer system module for systematically bypassing environment detection related to LRFP for Android devices, where the abbreviation \"LRFP\" stands for Low-level, Rooting, Frameworks, and Plugins. \n\
 updateJson=https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/update.json\n\
 webuiIcon=webroot/icon.jpg"
-readonly zipDirectoryPath="Release"
+readonly zipDirectoryPath="builds"
 readonly zipFileName="${moduleName}_v${moduleVersion}.zip"
 readonly zipFilePath="${zipDirectoryPath}/${zipFileName}"
 

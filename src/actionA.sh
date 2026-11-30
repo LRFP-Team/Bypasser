@@ -1,15 +1,16 @@
 #!/system/bin/sh
-# Welcome (0b00000X) #
+
+# Welcome (0b0000X) #
 readonly EXIT_SUCCESS=0
 readonly EXIT_FAILURE=1
 readonly EOF=255
 readonly moduleName="Bypasser"
 readonly actionDirectoryPath="$(dirname "$0")"
 readonly moduleID="bypasser"
-readonly adbFolder="../.."
-readonly apatchFolder="${adbFolder}/ap"
-readonly magiskFolder="${adbFolder}/magisk"
-readonly ksuFolder="${adbFolder}/ksu"
+readonly adbDirectory="../.."
+readonly apatchFolder="${adbDirectory}/ap"
+readonly magiskFolder="${adbDirectory}/magisk"
+readonly ksuFolder="${adbDirectory}/ksu"
 readonly magiskVulnerabilityVersion=27007
 readonly startTime=$(date '+%s.%N')
 exitCode=${EXIT_SUCCESS}
@@ -97,17 +98,19 @@ then
 	if [[ "true" == "${KSU}" ]];
 	then
 		echo "KSU (${KSU_VER_CODE}): Please "
-		echo "- deploy the latest ReSukiSU with only applications requiring root privileges configured and granted in the ReSukiSU Manager, "
+		echo "- deploy the latest BakaSU (LKM mode) with only applications requiring root privileges configured and granted in the BakaSU Manager, "
+		echo "- embed the latest SUSFS matching the kernel version via \`\`ksud insmod *.ko\`\` with the latest BRENE system module installed, "
 		echo "- install the latest Zygisk Next module as a system module with Denylist Policy set to Unmount Only, "
 		echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 		echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-		echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-		echo "- install the latest TEESimulator module as a system module with the correct configurations, "
 		if [[ ${androidVersion} -ge 12 ]];
 		then
+			echo "- install the latest OhMyKeymint module as a system module, "
 			echo "- install the latest Audit Patch module as a system module, and"
 			echo "- activate the latest FuseFixer plugin. "
 		else
+			echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
+			echo "- install the latest TEESimulator module as a system module with the correct configurations, "
 			echo "- install the latest Audit Patch module as a system module. "
 		fi
 		if [[ -d "${apatchFolder}" ]];
@@ -130,13 +133,14 @@ then
 		echo "- install the latest Zygisk Next module as a system module with Denylist Policy set to Unmount Only, "
 		echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 		echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-		echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-		echo "- install the latest TEESimulator module as a system module with the correct configurations, "
 		if [[ ${androidVersion} -ge 12 ]];
 		then
+			echo "- install the latest OhMyKeymint module as a system module, "
 			echo "- install the latest Audit Patch module as a system module, and"
 			echo "- activate the latest FuseFixer plugin. "
 		else
+			echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
+			echo "- install the latest TEESimulator module as a system module with the correct configurations, "
 			echo "- install the latest Audit Patch module as a system module. "
 		fi
 		if [[ -d "${magiskFolder}" ]];
@@ -164,14 +168,16 @@ then
 				echo "- deploy the latest Magisk Delta with the built-in Zygisk enabled, the whitelist mode enabled, and only applications requiring root privileges configured and granted in the Magisk Delta Manager, "
 				echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 				echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-				echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-				echo "- install the latest TEESimulator module as a system module with the correct configurations, "
-				echo "- install the latest Audit Patch module as a system module, "
 				if [[ ${androidVersion} -ge 12 ]];
 				then
+					echo "- install the latest OhMyKeymint module as a system module, "
+					echo "- install the latest Audit Patch module as a system module, "
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional), and"
 					echo "- activate the latest FuseFixer plugin. "
 				else
+					echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
+					echo "- install the latest TEESimulator module as a system module with the correct configurations, "
+					echo "- install the latest Audit Patch module as a system module, "
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional). "
 				fi
 				echo "Please consider switching to the latest Magisk Alpha if possible. "
@@ -190,18 +196,20 @@ then
 				fi
 				echo "(${MAGISK_VER_CODE}): Please "
 				echo "- deploy the latest Magisk Alpha with the built-in Zygisk and denylist disabled, "
-				echo "- execute applications requiring root privileges with root privileges granted, "
+				echo "- launch applications requiring root privileges with root privileges granted, "
 				echo "- install the latest Zygisk Next module as a system module with Denylist Policy set to Unmount Only, "
 				echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 				echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-				echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-				echo "- install the latest TEESimulator module as a system module with the correct configurations, "
-				echo "- install the latest Audit Patch module as a system module, "
 				if [[ ${androidVersion} -ge 12 ]];
 				then
+					echo "- install the latest OhMyKeymint module as a system module, "
+					echo "- install the latest Audit Patch module as a system module, "
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional), and"
 					echo "- activate the latest FuseFixer plugin. "
 				else
+					echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
+					echo "- install the latest TEESimulator module as a system module with the correct configurations, "
+					echo "- install the latest Audit Patch module as a system module, "
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional). "
 				fi
 			fi
@@ -209,6 +217,7 @@ then
 			then
 				echo "Magisk versions before ${magiskVulnerabilityVersion} can contain severe privilege escalation vulnerability. You are using Magisk ${MAGISK_VER_CODE}. Please update it as soon as possible. "
 			fi
+			uname -r | grep -qE -- '-android[0-9]+-' && echo "Unavoidable Magisk detection methods have been publicly disclosed. Please consider using KernelSU or its variants. "
 			if [[ -d "${apatchFolder}" ]];
 			then
 				echo "The Apatch directory exists while the Magisk is using. Please consider removing the Apatch directory. "
@@ -226,8 +235,8 @@ else
 fi
 echo ""
 
-# Update (0b0000X0) #
-echo "# Update (0b0000X0) #"
+# Update (0b000X0) #
+echo "# Update (0b000X0) #"
 readonly currentAB="A"
 readonly targetAB="B"
 readonly curlTimeout=10
@@ -466,27 +475,27 @@ else
 fi
 echo ""
 
-# Zygisk Traces (0b000X00) #
-echo "# Zygisk Traces (0b000X00) #"
-readonly magiskModuleFolder="${adbFolder}/modules"
+# Zygisk Traces (0b00X00) #
+echo "# Zygisk Traces (0b00X00) #"
+readonly magiskModuleFolder="${adbDirectory}/modules"
 readonly zygiskSolutionModuleId="zygisksu"
 readonly shamikoModuleId="zygisk_shamiko"
-readonly shamikoConfigurationDirectoryPath="${adbFolder}/shamiko"
+readonly shamikoConfigurationDirectoryPath="${adbDirectory}/shamiko"
 readonly shamikoWhitelistConfigurationFileName="whitelist"
 readonly shamikoWhitelistConfigurationFilePath="${shamikoConfigurationDirectoryPath}/${shamikoWhitelistConfigurationFileName}"
 readonly zygiskAssistantModuleId="zygisk-assistant"
 readonly noHelloModuleId="zygisk_nohello"
-readonly noHelloConfigurationDirectoryPath="${adbFolder}/nohello"
+readonly noHelloConfigurationDirectoryPath="${adbDirectory}/nohello"
 readonly noHelloWhitelistConfigurationFileName="whitelist"
 readonly noHelloWhitelistConfigurationFilePath="${noHelloConfigurationDirectoryPath}/${noHelloWhitelistConfigurationFileName}"
-readonly zygiskNextConfigurationDirectoryPath="${adbFolder}/zygisksu"
+readonly zygiskNextConfigurationDirectoryPath="${adbDirectory}/zygisksu"
 readonly zygiskNextDenylistPolicyConfigurationFileName="denylist_policy"
 readonly zygiskNextDenylistPolicyConfigurationFilePath="${zygiskNextConfigurationDirectoryPath}/${zygiskNextDenylistPolicyConfigurationFileName}"
 readonly zygiskNextDenylistEnforceConfigurationFileName="denylist_enforce"
 readonly zygiskNextDenylistEnforceConfigurationFilePath="${zygiskNextConfigurationDirectoryPath}/${zygiskNextDenylistEnforceConfigurationFileName}"
-readonly rezygiskConfigurationDirectoryPath="${adbFolder}/rezygisk"
-readonly neozygiskConfigurationDirectoryPath="${adbFolder}/neozygisk"
-readonly builtInZygiskFilePath="${adbFolder}/magisk/zygisk"
+readonly rezygiskConfigurationDirectoryPath="${adbDirectory}/rezygisk"
+readonly neozygiskConfigurationDirectoryPath="${adbDirectory}/neozygisk"
+readonly builtInZygiskFilePath="${adbDirectory}/magisk/zygisk"
 
 function isModuleInstalled
 {
@@ -698,21 +707,20 @@ else
 fi
 echo ""
 
-# HMA Configurations (0b00X000) #
-echo "# HMA Configurations (0b00X000) #"
-readonly databaseFileName="database.json"
+# Generation (0b0X000) #
+echo "# Generation (0b0X000) #"
 if [[ -n "${EXTERNAL_STORAGE}" ]];
 then
 	readonly generationOutputDirectoryPath="${EXTERNAL_STORAGE}/Download/.${moduleName}"
 else
 	readonly generationOutputDirectoryPath="/sdcard/Download/.${moduleName}"
 fi
-readonly trickyStoreConfigurationDirectoryPath="${adbFolder}/tricky_store"
-readonly trickyStoreTargetFileName="target.txt"
-readonly trickyStoreTargetFilePath="${trickyStoreConfigurationDirectoryPath}/${trickyStoreTargetFileName}"
-readonly teesimConfigurationDirectoryPath="${adbFolder}/teesim"
-readonly teesimConfigurationFileName="config.json"
-readonly teesimConfigurationFilePath="${teesimConfigurationDirectoryPath}/${teesimConfigurationFileName}"
+readonly TrickyStoreConfigurationDirectoryPath="${adbDirectory}/tricky_store"
+readonly TrickyStoreTargetFileName="target.txt"
+readonly TrickyStoreTargetFilePath="${TrickyStoreConfigurationDirectoryPath}/${TrickyStoreTargetFileName}"
+readonly TEESimulatorConfigurationFilePath="${adbDirectory}/teesim/config.json"
+readonly OhMyKeymintInjectorFilePath="${adbDirectory}/omk/omkdata/injector.toml"
+readonly databaseFileName="database.json"
 readonly databaseFilePath="${webrootDirectoryPath}/${databaseFileName}"
 readonly hmaV92WhitelistConfigurationFileName=".hmaV92WhitelistConfiguration.json"
 readonly hmaV92WhitelistConfigurationFilePath="${generationOutputDirectoryPath}/${hmaV92WhitelistConfigurationFileName}"
@@ -737,6 +745,24 @@ readonly VK_SCREEN=20
 readonly largerOldScanningScope="/data"
 readonly smallerOldScanningScope="/data/misc"
 gapTime=0
+
+function generate
+{
+	set -- -i "${databaseFilePath}" -l "Info" -oa92w "${hmaV92WhitelistConfigurationFilePath}" -oa92b "${hmaV92BlacklistConfigurationFilePath}" -oa93w "${hmaV93WhitelistConfigurationFilePath}" -oa93b "${hmaV93BlacklistConfigurationFilePath}" -os93w "${hmaossV93WhitelistConfigurationFilePath}" -os93b "${hmaossV93BlacklistConfigurationFilePath}" -op "${pathTesterFilePath}"
+	if [[ "true" = "${tFlag}" ]];
+	then
+		set -- "$@" -ot "${TrickyStoreTargetFilePath}"
+	fi
+	if [[ "true" = "${cFlag}" ]];
+	then
+		set -- "$@" -ic "${TEESimulatorConfigurationFilePath}" -oc "${TEESimulatorConfigurationFilePath}"
+	fi
+	if [[ "true" = "${iFlag}" ]];
+	then
+		set -- "$@" -ii "${OhMyKeymintInjectorFilePath}" -oi "${OhMyKeymintInjectorFilePath}"
+	fi
+	"${cppBinaryFilePath}" "$@"
+}
 
 function getTheKeyPressed
 {
@@ -917,40 +943,33 @@ function computeTimeDelta
 	return ${returnCode}
 }
 
-if [[ -d "${trickyStoreConfigurationDirectoryPath}" ]];
+if [[ -d "${TrickyStoreConfigurationDirectoryPath}" ]];
 then
-	otFlag="true"
+	tFlag="true"
 else
-	otFlag="false"
+	tFlag="false"
 fi
-if [[ -f "${teesimConfigurationFilePath}" ]];
+if [[ -f "${TEESimulatorConfigurationFilePath}" ]];
 then
-	tcFlag="true"
+	cFlag="true"
 else
-	tcFlag="false"
+	cFlag="false"
+fi
+if [[ -f "${OhMyKeymintInjectorFilePath}" ]];
+then
+	iFlag="true"
+else
+	iFlag="false"
 fi
 if [[ $((exitCode & 2)) -ne ${EXIT_SUCCESS} ]];
 then
-	if [[ "true" == "${otFlag}" || "true" == "${tcFlag}" ]];
-	then
-		echo "The updating of the \`\`${cppBinaryFilePath}\`\` or the \`\`${databaseFilePath}\`\` might fail. This will use the cache to generate the configurations for HMA and its variants, as well as for Tricky Store and its variants. "
-	else
-		echo "The updating of the \`\`${cppBinaryFilePath}\`\` or the \`\`${databaseFilePath}\`\` might fail. This will use the cache to generate the configurations for HMA and its variants. "
-	fi
+	echo "The updating of the \`\`${cppBinaryFilePath}\`\` or the \`\`${databaseFilePath}\`\` might fail. This will use the cached database to generate the structured data formats. "
 fi
-generationFlag=${EXIT_FAILURE}
-if chmod u+x "${cppBinaryFilePath}";
+if chmod 544 "${cppBinaryFilePath}";
 then
 	echo "Successfully made \"${cppBinaryFilePath}\" temporarily executable. "
-	if [[ "true" == "${otFlag}" ]];
-	then
-		trickyStoreTargetContent="$("${cppBinaryFilePath}" -i "${databaseFilePath}" -l "Info" -oa92w "${hmaV92WhitelistConfigurationFilePath}" -oa92b "${hmaV92BlacklistConfigurationFilePath}" -oa93w "${hmaV93WhitelistConfigurationFilePath}" -oa93b "${hmaV93BlacklistConfigurationFilePath}" -os93w "${hmaossV93WhitelistConfigurationFilePath}" -os93b "${hmaossV93BlacklistConfigurationFilePath}" -op "${pathTesterFilePath}" -ot . -itc "${teesimConfigurationFilePath}" -otc "${teesimConfigurationFilePath}")"
-		generationFlag=$?
-	else
-		trickyStoreTargetContent="$("${cppBinaryFilePath}" -i "${databaseFilePath}" -l "Info" -oa92w "${hmaV92WhitelistConfigurationFilePath}" -oa92b "${hmaV92BlacklistConfigurationFilePath}" -oa93w "${hmaV93WhitelistConfigurationFilePath}" -oa93b "${hmaV93BlacklistConfigurationFilePath}" -os93w "${hmaossV93WhitelistConfigurationFilePath}" -os93b "${hmaossV93BlacklistConfigurationFilePath}" -op "${pathTesterFilePath}" -ot .)"
-		generationFlag=$?
-	fi
-	if [[ ${EXIT_SUCCESS} -eq ${generationFlag} ]];
+	generate
+	if [[ $? -eq ${EXIT_SUCCESS} ]];
 	then
 		if [[ -f "${hmaV92WhitelistConfigurationFilePath}" ]];
 		then
@@ -1001,11 +1020,46 @@ then
 			exitCode=$((exitCode | 8))
 			echo "Failed to generate the path tester shell script file \"${pathTesterFilePath}\". "
 		fi
+		if [[ "true" == "${tFlag}" ]];
+		then
+			if [[ -f "${TrickyStoreTargetFilePath}" && $(stat -c %Y "${TrickyStoreTargetFilePath}") -gt ${startTime%%.*} ]];
+			then
+				echo "Successfully generated the Tricky Store target text file \"${TrickyStoreTargetFilePath}\"."
+			else
+				exitCode=$((exitCode | 8))
+				echo "Failed to generate the Tricky Store target text file \"${TrickyStoreTargetFilePath}\"."
+			fi
+		fi
+		if [[ "true" == "${cFlag}" ]];
+		then
+			if [[ -f "${TEESimulatorConfigurationFilePath}" && $(stat -c %Y "${TEESimulatorConfigurationFilePath}") -gt ${startTime%%.*} ]];
+			then
+				echo "Successfully updated the TEESimulator configuration JSON file \"${TEESimulatorConfigurationFilePath}\"."
+			else
+				exitCode=$((exitCode | 8))
+				echo "Failed to update the TEESimulator configuration JSON file \"${TEESimulatorConfigurationFilePath}\"."
+			fi
+		fi
+		if [[ "true" == "${iFlag}" ]];
+		then
+			if [[ -f "${OhMyKeymintInjectorFilePath}" && $(stat -c %Y "${OhMyKeymintInjectorFilePath}") -gt ${startTime%%.*} ]];
+			then
+				echo "Successfully updated the OhMyKeymint injector TOML file \"${OhMyKeymintInjectorFilePath}\"."
+			else
+				exitCode=$((exitCode | 8))
+				echo "Failed to update the OhMyKeymint injector TOML file \"${OhMyKeymintInjectorFilePath}\"."
+			fi
+		fi
 	else
 		exitCode=$((exitCode | 8))
-		echo "Failed to generate relevant files for HMA and its variants. "
+		echo "Failed to generate the structured data formats. "
 	fi
-	chmod -x "${cppBinaryFilePath}"
+	if chmod 444 "${cppBinaryFilePath}";
+	then
+		echo "Successfully set the permission of \"${cppBinaryFilePath}\" to 444. "
+	else
+		echo "Failed to set the permission of \"${cppBinaryFilePath}\" to 444. "
+	fi
 else
 	exitCode=$((exitCode | 8))
 	echo "Failed to make \"${cppBinaryFilePath}\" temporarily executable. "
@@ -1066,86 +1120,8 @@ then
 fi
 echo ""
 
-# Tricky Store Configurations (0b0X0000) #
-echo "# Tricky Store Configurations (0b0X0000) #"
-readonly trickyStoreSecurityPatchFileName="security_patch.txt"
-readonly trickyStoreSecurityPatchFilePath="${trickyStoreConfigurationDirectoryPath}/${trickyStoreSecurityPatchFileName}"
-
-if [[ -d "${trickyStoreConfigurationDirectoryPath}" ]];
-then
-	echo "The Tricky Store configuration directory was found at \"${trickyStoreConfigurationDirectoryPath}\". "
-	if [[ -f "${trickyStoreSecurityPatchFilePath}" ]];
-	then
-		echo "The security patch file was found at \"${trickyStoreSecurityPatchFilePath}\". "
-		if mv -f "${trickyStoreSecurityPatchFilePath}" "${trickyStoreSecurityPatchFilePath}.bak";
-		then
-			echo "Successfully removed \"${trickyStoreSecurityPatchFilePath}\" by renaming it to \`\`${trickyStoreSecurityPatchFileName}.bak\`\`. "
-		else
-			exitCode=$((exitCode | 16))
-			echo "Failed to remove \"${trickyStoreSecurityPatchFilePath}\" by renaming it to \`\`${trickyStoreSecurityPatchFileName}.bak\`\`. "
-		fi
-	else
-		echo "The security patch file at \"${trickyStoreSecurityPatchFilePath}\" did not exist, which was proper. "
-	fi
-	abortFlag=${EXIT_SUCCESS}
-	if [[ -f "${trickyStoreTargetFilePath}" ]];
-	then
-		echo "The Tricky Store target file was found at \"${trickyStoreTargetFilePath}\". "
-		mv -f "${trickyStoreTargetFilePath}" "${trickyStoreTargetFilePath}.bak"
-		if [[ $? -eq ${EXIT_SUCCESS} && -f "${trickyStoreTargetFilePath}.bak" ]];
-		then
-			echo "Successfully backed up \"${trickyStoreTargetFilePath}\" by renaming it to \"${trickyStoreTargetFilePath}.bak\". "
-		else
-			abortFlag=${EXIT_FAILURE}
-			exitCode=$((exitCode | 16))
-			echo "Failed to back up \"${trickyStoreTargetFilePath}\" by renaming it \"${trickyStoreTargetFilePath}.bak\". "
-		fi
-	else
-		echo "Skipped backing up the Tricky Store target text file \"${trickyStoreTargetFilePath}\" due to its absence. "
-	fi
-	if [[ ${EXIT_SUCCESS} -eq ${abortFlag} ]];
-	then
-		echo -n "${trickyStoreTargetContent}" > "${trickyStoreTargetFilePath}"
-		if [[ $? -eq ${EXIT_SUCCESS} && -f "${trickyStoreTargetFilePath}" ]];
-		then
-			echo "Successfully generated \"${trickyStoreTargetFilePath}\". "
-		else
-			exitCode=$((exitCode | 16))
-			echo "Failed to generate \"${trickyStoreTargetFilePath}\". "
-			if [[ -f "${trickyStoreTargetFilePath}.bak" ]];
-			then
-				if rm -f "${trickyStoreTargetFilePath}" && mv -f "${trickyStoreTargetFilePath}.bak" "${trickyStoreTargetFilePath}";
-				then
-					echo "Successfully restored \"${trickyStoreTargetFilePath}.bak\" to \"${trickyStoreTargetFilePath}\". "
-				else
-					echo "Failed to restore \"${trickyStoreTargetFilePath}.bak\" to \"${trickyStoreTargetFilePath}\". "
-				fi
-			else
-				echo "The backup file \"${trickyStoreTargetFilePath}.bak\" to be restored did not exist. "
-			fi
-		fi
-	fi
-else
-	echo "The Tricky Store configuration directory did not exist. "
-fi
-unset trickyStoreTargetContent
-if [[ -f "${teesimConfigurationFilePath}" ]];
-then
-	echo "The TEESimulator configuration file was found at \"${teesimConfigurationFilePath}\". "
-	if [[ ${EXIT_SUCCESS} -eq ${generationFlag} && $(stat -c %Y "${teesimConfigurationFilePath}") -gt ${startTime%%.*} ]];
-	then
-		echo "Successfully modified \"${teesimConfigurationFilePath}\". "
-	else
-		exitCode=$((exitCode | 16))
-		echo "Failed to modify \"${teesimConfigurationFilePath}\". "
-	fi
-else
-	echo "The TEESimulator configuration file did not exist. "
-fi
-echo ""
-
-# Shell (0bX00000) #
-echo "# Shell (0bX00000) #"
+# Shell (0bX0000) #
+echo "# Shell (0bX0000) #"
 readonly sensitiveApplications="com.google.android.contactkeys com.google.android.safetycore com.google.android.verifier"
 readonly policiesToBeDeleted="hidden_api_policy hidden_api_policy_p_apps hidden_api_policy_pre_p_apps hidden_api_blacklist_exemptions"
 readonly propertiesToBeSet="ro.boot.vbmeta.device_state:locked ro.boot.verifiedbootstate:green vendor.boot.secboot:enabled"

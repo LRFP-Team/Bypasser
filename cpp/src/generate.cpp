@@ -1,8 +1,8 @@
 #include <iostream>
-#include <fstream>
 #include <filesystem>
-#include <vector>
+#include <fstream>
 #include <regex>
+#include <vector>
 #include <android/api-level.h>
 #include "json.hpp" // https://github.com/nlohmann/json
 inline constexpr const char* MODULE_NAME = "Bypasser";
@@ -82,8 +82,8 @@ private:
 	inline static const LogLevel DefaultLevel = LogLevel::Info;
 	inline static const std::vector<std::string> HelpOptions{ "?", "/?", "-?", "h", "/h", "-h", "help", "/help", "--help" };
 	inline static const std::vector<std::string> InputDatabaseOptions{ "i", "/i", "-i", "inputDatabase", "/inputDatabase", "--inputDatabase" };
-	inline static const std::vector<std::string> InputOhMyKeymintInjectorOptions{ "ioi", "/ioi", "-ioi", "inputOhMyKeymintInjector", "/inputOhMyKeymintInjector", "--inputOhMyKeymintInjector" };
-	inline static const std::vector<std::string> InputTEESimulatorConfigurationOptions{ "itc", "/itc", "-itc", "inputTEESimulatorConfiguration", "/inputTEESimulatorConfiguration", "--inputTEESimulatorConfiguration" };
+	inline static const std::vector<std::string> InputOhMyKeymintInjectorOptions{ "ii", "/ii", "-ii", "inputOhMyKeymintInjector", "/inputOhMyKeymintInjector", "--inputOhMyKeymintInjector" };
+	inline static const std::vector<std::string> InputTEESimulatorConfigurationOptions{ "ic", "/ic", "-ic", "inputTEESimulatorConfiguration", "/inputTEESimulatorConfiguration", "--inputTEESimulatorConfiguration" };
 	inline static const std::vector<std::string> LogLevelOptions{ "l", "/l", "-l", "logLevel", "/logLevel", "--logLevel" };
 	inline static const std::vector<std::string> OutputHmaV92BlacklistOptions{ "oa92b", "/oa92b", "-oa92b", "outputHmaV92Blacklist", "/outputHmaV92Blacklist", "--outputHmaV92Blacklist" };
 	inline static const std::vector<std::string> OutputHmaV92WhitelistOptions{ "oa92w", "/oa92w", "-oa92w", "outputHmaV92Whitelist", "/outputHmaV92Whitelist", "--outputHmaV92Whitelist" };
@@ -91,11 +91,11 @@ private:
 	inline static const std::vector<std::string> OutputHmaV93WhitelistOptions{ "oa93w", "/oa93w", "-oa93w", "outputHmaV93Whitelist", "/outputHmaV93Whitelist", "--outputHmaV93Whitelist" };
 	inline static const std::vector<std::string> OutputHmaossV93BlacklistOptions{ "os93b", "/os93b", "-os93b", "outputHmaossV93Blacklist", "/outputHmaossV93Blacklist", "--outputHmaossV93Blacklist" };
 	inline static const std::vector<std::string> OutputHmaossV93WhitelistOptions{ "os93w", "/os93w", "-os93w", "outputHmaossV93Whitelist", "/outputHmaossV93Whitelist", "--outputHmaossV93Whitelist" };
-	inline static const std::vector<std::string> OutputOhMyKeymintInjectorOptions{ "ooi", "/ooi", "-ooi", "outputOhMyKeymintInjector", "/outputOhMyKeymintInjector", "--outputOhMyKeymintInjector" };
+	inline static const std::vector<std::string> OutputOhMyKeymintInjectorOptions{ "oi", "/oi", "-oi", "outputOhMyKeymintInjector", "/outputOhMyKeymintInjector", "--outputOhMyKeymintInjector" };
 	inline static const std::vector<std::string> OutputPathTesterOptions{ "op", "/op", "-op", "outputPathTester", "/outputPathTester", "--outputPathTester" };
-	inline static const std::vector<std::string> OutputTEESimulatorConfigurationOptions{ "otc", "/otc", "-otc", "outputTEESimulatorConfiguration", "/outputTEESimulatorConfiguration", "--outputTEESimulatorConfiguration" };
+	inline static const std::vector<std::string> OutputTEESimulatorConfigurationOptions{ "oc", "/oc", "-oc", "outputTEESimulatorConfiguration", "/outputTEESimulatorConfiguration", "--outputTEESimulatorConfiguration" };
 	inline static const std::vector<std::string> OutputTrickyStoreTargetOptions{ "ot", "/ot", "-ot", "outputTrickyStoreTarget", "/outputTrickyStoreTarget", "--outputTrickyStoreTarget" };
-	inline static const std::vector<std::string> VersionOptions{ "V", "/V", "-V", "version", "/version", "--version" };
+	inline static const std::vector<std::string> VersionOptions{ "v", "/v", "-v", "version", "/version", "--version" };
 	inline static const std::regex Pattern = std::regex(REGEX_PATTERN);
 	inline static const std::vector<std::string> ApplicationPartitions{ "/data", "/product", "/system", "/system_ext", "/vendor" };
 	inline static const std::vector<std::string> ApplicationDirectoryNames{ "app", "app-private", "priv-app" };
@@ -121,6 +121,32 @@ private:
 	std::string outputTrickyStoreTargetFilePath{};
 	nlohmann::json j{};
 	
+	static bool equalIgnoreCase(const std::string& stringA, const std::string& stringB)
+	{
+		const size_t lengthA = stringA.length(), lengthB = stringB.length();
+		if (lengthA != lengthB)
+			return false;
+		for (size_t index = 0; index < lengthA; ++index)
+		{
+			unsigned char ucharA = stringA[index], ucharB = stringB[index];
+			if (ucharA == ucharB)
+				continue;
+			if ('A' <= ucharA && ucharA <= 'Z')
+				ucharA |= 32/* 0x20 */;
+			if ('A' <= ucharB && ucharB <= 'Z')
+				ucharB |= 32/* 0x20 */;
+			if (ucharA != ucharB)
+				return false;
+		}
+		return true;
+	}
+	static bool containsIgnoreCase(const std::vector<std::string>& elements, const std::string& target)
+	{
+		for (const std::string& element : elements)
+			if (equalIgnoreCase(element, target))
+				return true;
+		return false;
+	}
 	static std::string vector2string(const std::vector<std::string>& arguments, const std::string& prefix, const std::string& separator, const std::string& suffix)
 	{
 		std::string s = prefix;
@@ -592,12 +618,12 @@ private:
 	{
 		try
 		{
-			std::ifstream trickyStoreModulePropertyFile(TrickyStoreModulePropertyFilePath);
-			if (trickyStoreModulePropertyFile.is_open())
+			std::ifstream TrickyStoreModulePropertyFile(TrickyStoreModulePropertyFilePath);
+			if (TrickyStoreModulePropertyFile.is_open())
 			{
 				static const std::string charactersToBeRemoved = "\t\n\r ";
 				std::string line{};
-				while (std::getline(trickyStoreModulePropertyFile, line))
+				while (std::getline(TrickyStoreModulePropertyFile, line))
 				{
 					const size_t startingIndex = line.find_first_not_of(charactersToBeRemoved), endingIndex = line.find_last_not_of(charactersToBeRemoved);
 					if (startingIndex != std::string::npos)
@@ -606,12 +632,12 @@ private:
 						line.erase(0, startingIndex);
 						if ("name=TEESimulator-RS" == line)
 						{
-							trickyStoreModulePropertyFile.close();
+							TrickyStoreModulePropertyFile.close();
 							return true;
 						}
 					}
 				}
-				trickyStoreModulePropertyFile.close();
+				TrickyStoreModulePropertyFile.close();
 				return false;
 			}
 			else
@@ -651,13 +677,13 @@ public:
 		bool versionFlag = false, missingArgument = false;
 		std::vector<size_t> invalidArgumentIndexes{};
 		for (int i = 1; i < argc; ++i)
-			if (std::find(HelpOptions.cbegin(), HelpOptions.cend(), argv[i]) != HelpOptions.cend())
+			if (containsIgnoreCase(HelpOptions, argv[i]))
 			{
 				printHelp();
 				exitFlag = true;
 				return true;
 			}
-			else if (std::find(InputDatabaseOptions.cbegin(), InputDatabaseOptions.cend(), argv[i]) != InputDatabaseOptions.cend())
+			else if (containsIgnoreCase(InputDatabaseOptions, argv[i]))
 				if (++i < argc)
 					this->inputDatabaseFilePath = argv[i];
 				else
@@ -665,7 +691,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(InputOhMyKeymintInjectorOptions.cbegin(), InputOhMyKeymintInjectorOptions.cend(), argv[i]) != InputOhMyKeymintInjectorOptions.cend())
+			else if (containsIgnoreCase(InputOhMyKeymintInjectorOptions, argv[i]))
 				if (++i < argc)
 					this->inputOhMyKeymintInjectorFilePath = argv[i];
 				else
@@ -673,7 +699,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(InputTEESimulatorConfigurationOptions.cbegin(), InputTEESimulatorConfigurationOptions.cend(), argv[i]) != InputTEESimulatorConfigurationOptions.cend())
+			else if (containsIgnoreCase(InputTEESimulatorConfigurationOptions, argv[i]))
 				if (++i < argc)
 					this->inputTEESimulatorConfigurationFilePath = argv[i];
 				else
@@ -681,7 +707,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(LogLevelOptions.cbegin(), LogLevelOptions.cend(), argv[i]) != LogLevelOptions.cend())
+			else if (containsIgnoreCase(LogLevelOptions, argv[i]))
 				if (++i < argc)
 					switch (argv[i][0])
 					{
@@ -738,7 +764,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV92BlacklistOptions.cbegin(), OutputHmaV92BlacklistOptions.cend(), argv[i]) != OutputHmaV92BlacklistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaV92BlacklistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaV92BlacklistFilePath = argv[i];
 				else
@@ -746,7 +772,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV92WhitelistOptions.cbegin(), OutputHmaV92WhitelistOptions.cend(), argv[i]) != OutputHmaV92WhitelistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaV92WhitelistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaV92WhitelistFilePath = argv[i];
 				else
@@ -754,7 +780,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV93BlacklistOptions.cbegin(), OutputHmaV93BlacklistOptions.cend(), argv[i]) != OutputHmaV93BlacklistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaV93BlacklistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaV93BlacklistFilePath = argv[i];
 				else
@@ -762,7 +788,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaV93WhitelistOptions.cbegin(), OutputHmaV93WhitelistOptions.cend(), argv[i]) != OutputHmaV93WhitelistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaV93WhitelistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaV93WhitelistFilePath = argv[i];
 				else
@@ -770,7 +796,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaossV93BlacklistOptions.cbegin(), OutputHmaossV93BlacklistOptions.cend(), argv[i]) != OutputHmaossV93BlacklistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaossV93BlacklistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaossV93BlacklistFilePath = argv[i];
 				else
@@ -778,7 +804,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputHmaossV93WhitelistOptions.cbegin(), OutputHmaossV93WhitelistOptions.cend(), argv[i]) != OutputHmaossV93WhitelistOptions.cend())
+			else if (containsIgnoreCase(OutputHmaossV93WhitelistOptions, argv[i]))
 				if (++i < argc)
 					this->outputHmaossV93WhitelistFilePath = argv[i];
 				else
@@ -786,7 +812,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputOhMyKeymintInjectorOptions.cbegin(), OutputOhMyKeymintInjectorOptions.cend(), argv[i]) != OutputOhMyKeymintInjectorOptions.cend())
+			else if (containsIgnoreCase(OutputOhMyKeymintInjectorOptions, argv[i]))
 				if (++i < argc)
 					this->outputOhMyKeymintInjectorFilePath = argv[i];
 				else
@@ -794,7 +820,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputPathTesterOptions.cbegin(), OutputPathTesterOptions.cend(), argv[i]) != OutputPathTesterOptions.cend())
+			else if (containsIgnoreCase(OutputPathTesterOptions, argv[i]))
 				if (++i < argc)
 					this->outputPathTesterFilePath = argv[i];
 				else
@@ -802,7 +828,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputTEESimulatorConfigurationOptions.cbegin(), OutputTEESimulatorConfigurationOptions.cend(), argv[i]) != OutputTEESimulatorConfigurationOptions.cend())
+			else if (containsIgnoreCase(OutputTEESimulatorConfigurationOptions, argv[i]))
 				if (++i < argc)
 					this->outputTEESimulatorConfigurationFilePath = argv[i];
 				else
@@ -810,7 +836,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(OutputTrickyStoreTargetOptions.cbegin(), OutputTrickyStoreTargetOptions.cend(), argv[i]) != OutputTrickyStoreTargetOptions.cend())
+			else if (containsIgnoreCase(OutputTrickyStoreTargetOptions, argv[i]))
 				if (++i < argc)
 					this->outputTrickyStoreTargetFilePath = argv[i];
 				else
@@ -818,7 +844,7 @@ public:
 					missingArgument = true;
 					break;
 				}
-			else if (std::find(VersionOptions.cbegin(), VersionOptions.cend(), argv[i]) != VersionOptions.cend())
+			else if (containsIgnoreCase(VersionOptions, argv[i]))
 				versionFlag = true;
 			else
 				invalidArgumentIndexes.push_back(i);
