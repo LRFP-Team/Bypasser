@@ -308,8 +308,26 @@
 			</table>
 			<div id="generatorStatus" class="content status statusHidden informationColor"></div>
 		</div>
-		<div id="aboutContainer" class="container">
-			About
+		<div id="importerContainer" class="container">
+			Importers
+			<table id="importerButtons" class="content informationColor">
+				<tr>
+					<td>
+						<input type="file" id="filePicker" style="display: none;" />
+					</td>
+					<td>
+						<button id="keyboxImporter" onclick="importKeybox();">Import keybox</button>
+					</td>
+					<td>
+						<button id="susfsImporter" onclick="importSUSFS();">Import SUSFS</button>
+					</td>
+				</tr>
+			</table>
+			<div id="importerStatus" class="content status statusHidden informationColor"></div>
+
+		</div>
+		<div id="repositoryContainer" class="container">
+			Repositories
 			<div id="aboutLRFP" class="content informationColor"><a href="https://github.com/LRFP-Team/LRFP" target="blank">https://github.com/LRFP-Team/LRFP</a></div>
 			<div id="aboutBypasser" class="content informationColor"><a href="https://github.com/LRFP-Team/Bypasser" target="blank">https://github.com/LRFP-Team/Bypasser</a></div>
 		</div>
@@ -403,10 +421,15 @@
 				if ("function" === typeof execute)
 					if ("A" === targetValue || "B" === targetValue)
 					{
-						const stdout = await execute(
+						const resultObject = await execute(
 							`rm -f "${actionSlotFilePath}" && echo -n "${targetValue}" > "${actionSlotFilePath}" && chmod 444 "${actionSlotFilePath}"`
 						);
-						if ("" === stdout)
+						if (
+							(
+								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+								&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+							) || ("string" === typeof resultObject && !resultObject)
+						)
 						{
 							actionStatusElement.innerHTML = `Successfully swapped the action slot to ${targetValue}. `
 							actionStatusElement.className = "content status statusShown informationColor";
@@ -423,7 +446,7 @@
 						{
 							actionStatusElement.innerHTML = `<b>Error</b>: Failed to swap the action slot to ${targetValue}. `
 							actionStatusElement.className = "content status statusShown errorColor";
-							console.error(`Error: Failed to update the action slot to ${targetValue} due to the following exception. `, stdout);
+							console.error(`Error: Failed to update the action slot to ${targetValue} due to the following exception. `, resultObject);
 							setTimeout(() => {
 								actionStatusElement.className = "content status statusHidden informationColor";
 								actionStatusElement.innerHTML = "";
@@ -435,7 +458,7 @@
 					}
 					else
 					{
-						actionStatusElement.innerHTML = "<b>Warning</b>: Skipped swapping the action slot due to the invalid parameter passed. "
+						actionStatusElement.innerHTML = "<b>Warning</b>: Skipped swapping the action slot due to the invalid parameter passed. ";
 						actionStatusElement.className = "content status statusShown warningColor";
 						console.warn("Warning: Failed to update the action slot due to the invalid parameter passed. ");
 						setTimeout(() => {
@@ -538,8 +561,17 @@
 					if ("function" !== typeof execute)
 						throw new Error("Fatal: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the undefined shell execution function. ");
 					const base64 = btoa(unescape(encodeURIComponent(scriptContent)));
-					const stdout = await execute(`echo "${base64}" | base64 -d > "${localScriptFilePath}" && chmod 544 "${localScriptFilePath}"`);
-					if ("" !== stdout)
+					const resultObject = await execute(`echo "${base64}" | base64 -d > "${localScriptFilePath}" && chmod 544 "${localScriptFilePath}"`);
+					if (
+						(
+							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+						) || ("string" === typeof resultObject && !resultObject)
+					)
+					{
+						
+					}
+					else
 						throw new Error("Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to failures in writing. ");
 					
 					/* Release the success signal */
@@ -794,8 +826,17 @@
 					if ("function" !== typeof execute)
 						throw new Error("Fatal: Failed to fetch the database due to the undefined shell execution function. ");
 					const base64 = btoa(unescape(encodeURIComponent(databaseContent)));
-					const stdout = await execute(`echo "${base64}" | base64 -d > "${databaseFilePath}" && chmod 444 "${databaseFilePath}"`);
-					if ("" !== stdout)
+					const resultObject = await execute(`echo "${base64}" | base64 -d > "${databaseFilePath}" && chmod 444 "${databaseFilePath}"`);
+					if (
+						(
+							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+						) || ("string" === typeof resultObject && !resultObject)
+					)
+					{
+						
+					}
+					else
 						throw new Error("Error: Failed to fetch the database due to failures in writing. ");
 					
 					/* Release the success signal */
@@ -843,8 +884,15 @@
 				{
 					try
 					{
-						const rawDeviceArchitecture = await execute("getprop ro.product.cpu.abi");
-						const deviceArchitecture = "string" === typeof rawDeviceArchitecture ? rawDeviceArchitecture.trim() : "";
+						const resultObject = await execute("getprop ro.product.cpu.abi");
+						let deviceArchitecture = "";
+						if (
+							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+							&& "string" === typeof resultObject.stdout && resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+						)
+							deviceArchitecture = resultObject.stdout.trim();
+						else if ("string" === typeof resultObject && resultObject)
+							deviceArchitecture = resultObject;
 						if (supportedArchitectures.includes(deviceArchitecture))
 						{
 							generatorSlotElement.innerHTML = `The architecture of this device is <b>${deviceArchitecture}</b>. `;
@@ -930,10 +978,23 @@
 					/* Write to the local generator via the shell execution */
 					if ("function" !== typeof execute)
 						throw new Error(`Fatal: Failed to fetch the \`\`${generatorFileName}\`\` due to the undefined shell execution function. `);
-					const stdout = await execute(
-						`rm -f "${localGeneratorTemporaryFilePath}" && mkdir -p "${generatorDirectoryPath}" && curl -sSfL --connect-timeout 10 -m 50 "${remoteGeneratorContentURL}" -o "${localGeneratorTemporaryFilePath}" && chmod 755 "${localGeneratorTemporaryFilePath}" && test "$(sha512sum "${localGeneratorTemporaryFilePath}" | cut -d " " -f1)" = "${expectedGeneratorDigest}" && mv -f "${localGeneratorTemporaryFilePath}" "${localGeneratorFilePath}" && echo -n "Success"`
+					const resultObject = await execute(
+						`rm -f "${localGeneratorTemporaryFilePath}" && mkdir -p "${generatorDirectoryPath}" `
+						+ `&& curl -sSfL --connect-timeout 10 -m 50 "${remoteGeneratorContentURL}" -o "${localGeneratorTemporaryFilePath}" `
+						+ `&& chmod 755 "${localGeneratorTemporaryFilePath}" `
+						+ `&& test "$(sha512sum "${localGeneratorTemporaryFilePath}" | cut -d " " -f1)" = "${expectedGeneratorDigest}" `
+						+ `&& mv -f "${localGeneratorTemporaryFilePath}" "${localGeneratorFilePath}"`
 					);
-					if ("Success" !== stdout)
+					if (
+						(
+							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+						) || ("string" === typeof resultObject && !resultObject)
+					)
+					{
+						
+					}
+					else
 						throw new Error(`Error: Failed to fetch the \`\`${generatorFileName}\`\` due to failures in writing or verifying. `);
 					
 					/* Release the success signal */
@@ -971,6 +1032,222 @@
 				}
 			}
 			
+			function pick(accept)
+			{
+				return new Promise((resolve, reject) => {
+					const input = document.getElementById("filePicker");
+					if (!input) {
+						reject(new Error("Failed to find an input controller. "));
+						return;
+					}
+					let settled = false;
+					let focusTimer = null;
+					const finish = (file) => {
+						if (settled)
+							return;
+						settled = true;
+						clearTimeout(focusTimer);
+						input.removeEventListener("change", onChange);
+						window.removeEventListener("focus", onWindowFocus);
+						resolve(file || null);
+					};
+					const onChange = () => {
+						const file = input.files && input.files[0];
+						finish(file || null);
+					};
+					const onWindowFocus = () => {
+						clearTimeout(focusTimer);
+						focusTimer = setTimeout(() => {
+							const file = input.files && input.files[0];
+							finish(file || null);
+						}, 300);
+					};
+					input.value = "";
+					input.multiple = false;
+					input.accept = accept || "*/*";
+					input.addEventListener("change", onChange, { once: true });
+					window.addEventListener("focus", onWindowFocus, { once: true });
+					input.click();
+				});
+			}
+			function arrayBufferToBase64(buffer)
+			{
+				const bytes = new Uint8Array(buffer);
+				const chunkSize = 0x8000;
+				let binary = "";
+				for (let i = 0; i < bytes.length; i += chunkSize)
+				{
+					const chunk = bytes.subarray(i, i + chunkSize);
+					binary += String.fromCharCode.apply(null, chunk);
+				}
+				return btoa(binary);
+			}
+			async function importKeybox()
+			{
+				if (isOperatingImporter)
+				{
+					console.debug("Debug: ``importKeybox: true === isOperatingImporter;``");
+					return;
+				}
+				isOperatingImporter = true;
+				console.debug("Debug: ``importKeybox: isOperatingImporter = true;``");
+				const targetKeyboxFilePathCount = targetKeyboxFilePaths.length;
+				const importerStatusElement = document.getElementById("importerStatus");
+				if ("function" === typeof execute)
+				{
+					const sourceKeyboxFile = await pick("text/xml");
+					if (
+						sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
+						&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
+					)
+					{
+						const arrayBuffer = await sourceKeyboxFile.arrayBuffer();
+						const base64Data = arrayBufferToBase64(arrayBuffer);
+						let keyboxImportingFlag = true;
+						for (let targetKeyboxFilePath of targetKeyboxFilePaths)
+						{
+							const resultObject = await execute(
+								`mkdir -p "$(dirname "${targetKeyboxFilePath}")" && rm -f "${targetKeyboxFilePath}" `
+								+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetKeyboxFilePath}" && chmod 444 "${targetKeyboxFilePath}"`
+							);
+							if (
+								(
+									"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+									&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+								) || ("string" === typeof resultObject && !resultObject)
+							)
+							{
+								
+							}
+							else
+								keyboxImportingFlag = false;
+						}
+						if (keyboxImportingFlag)
+						{
+							importerStatusElement.innerHTML = `Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+							importerStatusElement.className = "content status statusShown informationColor";
+							console.log(`Info: Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+							setTimeout(() => {
+								importerStatusElement.className = "content status statusHidden informationColor";
+								importerStatusElement.innerHTML = "";
+								console.debug("Debug: Successfully hid the importer status. ");
+								isOperatingImporter = false;
+								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+							}, defaultDisplayTime);
+						}
+						else
+						{
+							importerStatusElement.innerHTML = `<b>Error</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+							importerStatusElement.className = "content status statusShown errorColor";
+							console.error(`Error: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+							setTimeout(() => {
+								importerStatusElement.className = "content status statusHidden informationColor";
+								importerStatusElement.innerHTML = "";
+								console.debug("Debug: Successfully hid the importer status. ");
+								isOperatingImporter = false;
+								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+							}, defaultDisplayTime);
+						}
+					}
+					else
+					{
+						console.debug(`Debug: Skipped importing the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+						isOperatingImporter = false;
+						console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+					}
+				}
+				else
+				{
+					importerStatusElement.innerHTML = (
+						`<b>Fatal</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `
+					);
+					importerStatusElement.className = "content status statusShown fatalColor";
+					console.error(`Fatal: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `);
+					isOperatingImporter = false;
+					console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+					setTimeout(() => {
+						importerStatusElement.className = "content status statusHidden informationColor";
+						importerStatusElement.innerHTML = "";
+						console.debug("Debug: Successfully hid the importer status. ");
+					}, defaultDisplayTime);
+				}
+			}
+			async function importSUSFS()
+			{
+				if (isOperatingImporter)
+				{
+					console.debug("Debug: ``importSUSFS: true === isOperatingImporter;``");
+					return;
+				}
+				isOperatingImporter = true;
+				console.debug("Debug: ``importSUSFS: isOperatingImporter = true;``");
+				const importerStatusElement = document.getElementById("importerStatus");
+				if ("function" === typeof execute)
+				{
+					const sourceSUSFSFile = await pick("*/*");
+					if (sourceSUSFSFile && "function" === typeof sourceSUSFSFile.arrayBuffer && sourceSUSFSFile.size > 0 && sourceSUSFSFile.name && sourceSUSFSFile.name.endsWith(".ko"))
+					{
+						const arrayBuffer = await sourceSUSFSFile.arrayBuffer();
+						const base64Data = arrayBufferToBase64(arrayBuffer);
+						const targetSUSFSFilePath = targetSUSFSDirectoryPath + "/" + sourceSUSFSFile.name;
+						const resultObject = await execute(
+							`mkdir -p "${targetSUSFSDirectoryPath}" && rm -f "${targetSUSFSFilePath}" `
+							+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetSUSFSFilePath}" && chmod 444 "${targetSUSFSFilePath}"`
+						);
+						if (
+							(
+								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+								&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+							) || ("string" === typeof resultObject && !resultObject)
+						)
+						{
+							importerStatusElement.innerHTML = "Successfully imported the SUSFS KO file. ";
+							importerStatusElement.className = "content status statusShown informationColor";
+							console.log("Info: Successfully imported the SUSFS KO file. ");
+							setTimeout(() => {
+								importerStatusElement.className = "content status statusHidden informationColor";
+								importerStatusElement.innerHTML = "";
+								console.debug("Debug: Successfully hid the importer status. ");
+								isOperatingImporter = false;
+								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+							}, defaultDisplayTime);
+						}
+						else
+						{
+							importerStatusElement.innerHTML = "<b>Error</b>: Failed to import the SUSFS KO file. ";
+							importerStatusElement.className = "content status statusShown errorColor";
+							console.error("Error: Failed to import the SUSFS KO file due to the following exception. ", resultObject);
+							setTimeout(() => {
+								importerStatusElement.className = "content status statusHidden informationColor";
+								importerStatusElement.innerHTML = "";
+								console.debug("Debug: Successfully hid the importer status. ");
+								isOperatingImporter = false;
+								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+							}, defaultDisplayTime);
+						}
+					}
+					else
+					{
+						console.debug(`Debug: Skipped importing the SUSFS KO file. `);
+						isOperatingImporter = false;
+						console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+					}
+				}
+				else
+				{
+					importerStatusElement.innerHTML = "<b>Fatal</b>: Failed to import the SUSFS KO file due to the undefined shell execution function. ";
+					importerStatusElement.className = "content status statusShown fatalColor";
+					console.error("Fatal: Failed to import the SUSFS KO file due to the undefined shell execution function. ");
+					isOperatingImporter = false;
+					console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+					setTimeout(() => {
+						importerStatusElement.className = "content status statusHidden informationColor";
+						importerStatusElement.innerHTML = "";
+						console.debug("Debug: Successfully hid the importer status. ");
+					}, defaultDisplayTime);
+				}
+			}
+			
 			const moduleId = "bypasser";
 			const moduleDirectoryPath = `/data/adb/modules/${moduleId}`;
 			const webrootDirectoryPath = `${moduleDirectoryPath}/webroot`;
@@ -983,13 +1260,16 @@
 			const remoteModuleURL="https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/src";
 			const remoteWebrootURL=`${remoteModuleURL}/webroot`;
 			const defaultDisplayTime = 5000; /* millisecond(s) */
-			const supportedArchitectures = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"];
+			const supportedArchitectures = [ "arm64-v8a", "armeabi-v7a", "x86", "x86_64" ];
 			const remoteGeneratorsURL=`${remoteModuleURL}/generators`;
+			const targetKeyboxFilePaths = [ "/data/adb/tricky_store/keybox.xml", "/data/adb/teesim/keybox.xml", "/data/adb/omk/omkdata/keybox.xml" ];
+			const targetSUSFSDirectoryPath = "/data/adb/loader";
 			
 			const execute = locateExecutionFunction();
 			let isOperatingActionSlot = false;
 			let isOperatingDatabase = false;
 			let isOperatingGenerator = false;
+			let isOperatingImporter = false;
 			displayActionSlot();
 			displayDatabase();
 			displayArchitecture();

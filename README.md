@@ -18,8 +18,7 @@ This module will only take effect when users install it or click the ``action`` 
   - Handle sensitive policies and properties. 
   - Disable ``adb_root`` and enable ``selinux_hide`` if ``ksud`` is available. 
   - Check whether the kernel version involves banned strings. 
-  - Check whether the ROM is signed with release keys. 
-  - Check whether the build type is ``user``. 
+  - Check whether the ROM is signed with release keys and whether the build type is ``user``. 
   - Patch ``/etc/compatconfig/services-platform-compat-config.xml``. 
   - Enable the feature to hide desktop icons on devices running Android 10 or above. 
   - Enforce SELinux (Use ``setenforce 0`` to switch to permissive temporarily if necessary). 

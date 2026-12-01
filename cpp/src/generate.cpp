@@ -5,10 +5,6 @@
 #include <vector>
 #include <android/api-level.h>
 #include "json.hpp" // https://github.com/nlohmann/json
-inline constexpr const char* MODULE_NAME = "Bypasser";
-inline constexpr const char* CPP_VERSION = "3.8.5.6+HKT20261130000000000000000";
-inline constexpr const char* REGEX_PATTERN = "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$";
-inline constexpr const char* MODULE_ID = "bypasser";
 
 
 #pragma pack(push, 1)
@@ -78,8 +74,8 @@ enum class LogLevel : unsigned char
 class Generator
 {
 private:
-	inline static const std::string DefaultDatabaseFilePath = "database.json";
-	inline static const LogLevel DefaultLevel = LogLevel::Info;
+	inline static constexpr const char* DefaultDatabaseFilePath = "database.json";
+	inline static constexpr LogLevel DefaultLevel = LogLevel::Info;
 	inline static const std::vector<std::string> HelpOptions{ "?", "/?", "-?", "h", "/h", "-h", "help", "/help", "--help" };
 	inline static const std::vector<std::string> InputDatabaseOptions{ "i", "/i", "-i", "inputDatabase", "/inputDatabase", "--inputDatabase" };
 	inline static const std::vector<std::string> InputOhMyKeymintInjectorOptions{ "ii", "/ii", "-ii", "inputOhMyKeymintInjector", "/inputOhMyKeymintInjector", "--inputOhMyKeymintInjector" };
@@ -96,13 +92,16 @@ private:
 	inline static const std::vector<std::string> OutputTEESimulatorConfigurationOptions{ "oc", "/oc", "-oc", "outputTEESimulatorConfiguration", "/outputTEESimulatorConfiguration", "--outputTEESimulatorConfiguration" };
 	inline static const std::vector<std::string> OutputTrickyStoreTargetOptions{ "ot", "/ot", "-ot", "outputTrickyStoreTarget", "/outputTrickyStoreTarget", "--outputTrickyStoreTarget" };
 	inline static const std::vector<std::string> VersionOptions{ "v", "/v", "-v", "version", "/version", "--version" };
-	inline static const std::regex Pattern = std::regex(REGEX_PATTERN);
+	inline static constexpr const char* ModuleName = "Bypasser";
+	inline static constexpr const char* CPPVersion = "3.8.5.6+HKT20261201.000000.000000000";
+	inline static constexpr const char* PatternString = "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$";
+	inline static const std::regex PatternRegex = std::regex(PatternString);
 	inline static const std::vector<std::string> ApplicationPartitions{ "/data", "/product", "/system", "/system_ext", "/vendor" };
 	inline static const std::vector<std::string> ApplicationDirectoryNames{ "app", "app-private", "priv-app" };
-	inline static const std::string HexadecimalCharacterSet = "0123456789ABCDEF";
-	inline static const std::string ReportLink = "https://github.com/LRFP-Team/Bypasser/issues";
-	inline static const int Android12APILevel = 31;
-	inline static const std::string TrickyStoreModulePropertyFilePath = "/data/adb/modules/tricky_store/module.prop";
+	inline static constexpr const char* ReportLink = "https://github.com/LRFP-Team/Bypasser/issues";
+	inline static constexpr int Android12APILevel = 31;
+	inline static constexpr const char* TrickyStoreModulePropertyFilePath = "/data/adb/modules/tricky_store/module.prop";
+	inline static constexpr const char* ModuleID = "bypasser";
 	
 	unsigned int flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
 	std::string inputDatabaseFilePath = DefaultDatabaseFilePath;
@@ -183,12 +182,16 @@ private:
 			return "Off (" + std::to_string(static_cast<unsigned int>(LogLevel::Off)) + ")";
 		}
 	}
+	static std::string escapeString(const std::string& s)
+	{
+		return nlohmann::json(s).dump(-1, '\t', true);
+	}
 	static void printHelp()
 	{
-		std::cout << "This is a generator for the " << MODULE_NAME << " rooting-layer system module. " << std::endl << std::endl;
-		std::cout << "Options: " << std::endl;
+		std::cout << "This is a generator for the " << ModuleName << " rooting-layer system module. " << std::endl << std::endl;
+		std::cout << "Options (case-insensitive): " << std::endl;
 		std::cout << "\t" << vector2string(HelpOptions) << "\t\tPrint the help information. " << std::endl;
-		std::cout << "\t" << vector2string(InputDatabaseOptions) << " <path>\t\tSpecify the input database JSON file path. The default value is \"" << DefaultDatabaseFilePath << "\". " << std::endl;
+		std::cout << "\t" << vector2string(InputDatabaseOptions) << " <path>\t\tSpecify the input database JSON file path. The default value is " << escapeString(DefaultDatabaseFilePath) << ". " << std::endl;
 		std::cout << "\t" << vector2string(InputOhMyKeymintInjectorOptions) << " <path>\t\tSpecify the input OhMyKeymint injector TOML file path. " << std::endl;
 		std::cout << "\t" << vector2string(InputTEESimulatorConfigurationOptions) << " <path>\t\tSpecify the input TEESimulator configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(LogLevelOptions) << " <level>\t\tSpecify the log level (std::cerr) from " << logLevel2string(LogLevel::All) << " to " << logLevel2string(LogLevel::Off) << ". The default value is " << logLevel2string(DefaultLevel) << ". " << std::endl;
@@ -211,7 +214,7 @@ private:
 	}
 	static void printVersion()
 	{
-		std::cout << CPP_VERSION << std::endl;
+		std::cout << CPPVersion << std::endl;
 		return;
 	}
 	bool print(const std::string& content, const LogLevel level) const
@@ -242,10 +245,6 @@ private:
 			}
 		else
 			return false;
-	}
-	static std::string escapeString(const std::string& s)
-	{
-		return nlohmann::json(s).dump(-1, '\t', true);
 	}
 	bool checkoutApplication(const std::string& apkFilePath, bool& isPlugin)
 	{
@@ -446,7 +445,7 @@ private:
 										{
 											packageName = packageName.substr(0, position);
 											this->print("Located the package name " + escapeString(packageName) + " in the second-layer directory " + escapeString(secondLayerEntry.path().string()) + ". ", LogLevel::Trace);
-											if (std::regex_match(packageName, Pattern))
+											if (std::regex_match(packageName, PatternRegex))
 											{
 												/* Enter the third-layer directory */
 												this->print("Trying to enter the third-layer directory for " + escapeString(secondLayerEntry.path().string()) + ". ", LogLevel::Trace);
@@ -548,7 +547,7 @@ private:
 						size_t position = packageName.find('-');
 						if (std::string::npos != position)
 							packageName = packageName.substr(0, position);
-						if (std::regex_match(packageName, Pattern))
+						if (std::regex_match(packageName, PatternRegex))
 						{
 							++validFileFormCount;
 							bool isPlugin = false;
@@ -648,13 +647,34 @@ private:
 			return false;
 		}
 	}
+	static bool backupFile(const std::string& sourceFilePath, const std::string& backupFilePath, std::error_code& errorCode)
+	{
+		std::filesystem::copy_file(sourceFilePath, backupFilePath, std::filesystem::copy_options::overwrite_existing, errorCode);
+		return !errorCode;
+	}
+	static bool backupFile(const std::string& sourceFilePath, std::error_code& errorCode)
+	{
+		return backupFile(sourceFilePath, sourceFilePath + ".bak", errorCode); // ``backupFilePath`` will be stored near the link file instead of the real file if ``sourceFilePath`` is a link
+	}
+	static bool isSameFile(const std::string& pathA, const std::string& pathB)
+	{
+		std::error_code errorCode{};
+		if (!std::filesystem::is_regular_file(pathA, errorCode) || errorCode)
+			return false;
+		if (!std::filesystem::is_regular_file(pathB, errorCode) || errorCode)
+			return false;
+		const bool same = std::filesystem::equivalent(pathA, pathB, errorCode);
+		if (errorCode)
+			return false;
+		return same;
+	}
 	
 public:
 	Generator()
 	{
 		
 	}
-	bool parseOptions(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
+	bool parseArguments(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
 	{
 		this->flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
 		if (resetBeforeParsing)
@@ -745,7 +765,7 @@ public:
 						break;
 					default:
 					{
-						constexpr const unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
+						constexpr unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
 						if constexpr (/*0 <= lowerBound && */lowerBound <= upperBound && upperBound <= 9)
 						{
 							const unsigned char x = argv[i][0] >= '0' ? static_cast<unsigned char>(argv[i][0]) - '0' : static_cast<unsigned char>(argv[i][0]);
@@ -883,7 +903,7 @@ public:
 			}
 		}
 	}
-	bool parseOptions(int argc, char* argv[], bool& exitFlag) { return this->parseOptions(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
+	bool parseArguments(int argc, char* argv[], bool& exitFlag) { return this->parseArguments(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
 	bool parseJSON() // 0b 0000 0000 0000 0000 0001 | 0b 0000 0000 0000 0000 0010 -> 0b 0000 0000 0000 0000 0011
 	{
 		if (this->flag & 1/* 0b 0000 0000 0000 0000 0001 */)
@@ -910,9 +930,9 @@ public:
 									entryIt = this->j.erase(entryIt);
 									++removedKeyCount;
 								}
-							const std::string cppVersion = [] { const std::string v(CPP_VERSION); const size_t position = v.find('+'); return std::string::npos == position ? v + "+" : v.substr(0, position + 1); }();
+							const std::string cppVersion = [] { const std::string v(CPPVersion); const size_t position = v.find('+'); return std::string::npos == position ? v + "+" : v.substr(0, position + 1); }();
 							if (this->j.contains("V") && this->j["V"].is_string() && this->j["V"].get<std::string>().substr(0, cppVersion.length()) == cppVersion)
-								if (this->j.contains("U") && this->j["U"].is_string() && REGEX_PATTERN == this->j["U"].get<std::string>())
+								if (this->j.contains("U") && this->j["U"].is_string() && PatternString == this->j["U"].get<std::string>())
 								{
 									if (1 == removedKeyCount)
 										this->print("A root key is invalid, which has been removed. ", LogLevel::Warning);
@@ -920,7 +940,7 @@ public:
 										this->print(std::to_string(removedKeyCount) + " root keys are invalid, which have been removed. ", LogLevel::Warning);
 								}
 								else
-									this->print("This program expects the regex pattern \"" + std::string(REGEX_PATTERN) + "\" while the input database is not. ", LogLevel::Warning);
+									this->print("This program expects the regex pattern " + escapeString(PatternString) + " while the input database is not. ", LogLevel::Warning);
 							else
 								this->print("This program expects the version " + cppVersion + " while the input database is not, which may result in warnings. ", LogLevel::Warning);
 							
@@ -931,7 +951,7 @@ public:
 								size_t removedValueCount = 0;
 								if (this->j["C"].contains("") && this->j["C"][""].is_array())
 									for (nlohmann::json::iterator arrayIt = this->j["C"][""].begin(); arrayIt != this->j["C"][""].end(); )
-										if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), Pattern))
+										if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), PatternRegex))
 											++arrayIt;
 										else
 										{
@@ -945,7 +965,7 @@ public:
 										if (entryIt.key().length() == 1 && 'A' <= entryIt.key()[0] && entryIt.key()[0] <= 'Z' && entryIt.value().is_array())
 										{
 											for (nlohmann::json::iterator arrayIt = entryIt.value().begin(); arrayIt != entryIt.value().end(); )
-												if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), Pattern))
+												if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), PatternRegex))
 													++arrayIt;
 												else
 												{
@@ -968,7 +988,7 @@ public:
 									{
 										/* Compatible with $C^*$ */
 										for (const nlohmann::json& value : entryIt.value())
-											if (value.is_string() && std::regex_match(value.get<std::string>(), Pattern))
+											if (value.is_string() && std::regex_match(value.get<std::string>(), PatternRegex))
 												this->j["C"][""][entryIt.key()].push_back(value.get<std::string>());
 											else
 												++removedValueCount;
@@ -980,13 +1000,13 @@ public:
 										if (!this->j["C"]["_"].contains(entryIt.key()))
 											this->j["C"]["_"][entryIt.key()] = nlohmann::json::array();
 										for (const nlohmann::json& value : entryIt.value())
-											if (value.is_string() && std::regex_match(value.get<std::string>(), Pattern))
+											if (value.is_string() && std::regex_match(value.get<std::string>(), PatternRegex))
 												this->j["C"]["_"][entryIt.key()].push_back(value.get<std::string>());
 											else
 												++removedValueCount;
 										entryIt = this->j["C"].erase(entryIt);
 									}
-									else if (std::regex_match(entryIt.key(), Pattern)/* && entryIt.value().is_null() */)
+									else if (std::regex_match(entryIt.key(), PatternRegex)/* && entryIt.value().is_null() */)
 									{
 										/* Compatible with Version 3.6.x ($C$) */
 										this->j["C"][""].push_back(entryIt.key());
@@ -1028,7 +1048,7 @@ public:
 							{
 								int removedValueCount = 0;
 								for (nlohmann::json::iterator arrayIt = this->j["D"].begin(); arrayIt != this->j["D"].end(); )
-									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), Pattern))
+									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), PatternRegex))
 										++arrayIt;
 									else
 									{
@@ -1051,7 +1071,7 @@ public:
 							{
 								int removedValueCount = 0;
 								for (nlohmann::json::iterator arrayIt = this->j["M"].begin(); arrayIt != this->j["M"].end(); )
-									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), Pattern))
+									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), PatternRegex))
 										++arrayIt;
 									else
 									{
@@ -1074,11 +1094,11 @@ public:
 							if (this->j.contains("N") && this->j["N"].is_object())
 							{
 								for (nlohmann::json::iterator outerEntryIt = this->j["N"].begin(); outerEntryIt != this->j["N"].end(); )
-									if (std::regex_match(outerEntryIt.key(), Pattern) && outerEntryIt.value().is_object())
+									if (std::regex_match(outerEntryIt.key(), PatternRegex) && outerEntryIt.value().is_object())
 									{
 										int removedEntryCount = 0;
 										for (nlohmann::json::iterator innerEntryIt = outerEntryIt.value().begin(); innerEntryIt != outerEntryIt.value().end(); )
-											if (std::regex_match(innerEntryIt.key(), Pattern) && innerEntryIt.value().is_boolean())
+											if (std::regex_match(innerEntryIt.key(), PatternRegex) && innerEntryIt.value().is_boolean())
 												++innerEntryIt;
 											else
 											{
@@ -1110,7 +1130,7 @@ public:
 							{
 								int removedValueCount = 0;
 								for (nlohmann::json::iterator arrayIt = this->j["S"].begin(); arrayIt != this->j["S"].end(); )
-									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), Pattern))
+									if (arrayIt->is_string() && std::regex_match(arrayIt->get<std::string>(), PatternRegex))
 										++arrayIt;
 									else
 									{
@@ -1133,7 +1153,7 @@ public:
 							{
 								int removedEntryCount = 0;
 								for (nlohmann::json::iterator entryIt = this->j["T"].begin(); entryIt != this->j["T"].end(); )
-									if (std::regex_match(entryIt.key(), Pattern) && entryIt.value().is_boolean())
+									if (std::regex_match(entryIt.key(), PatternRegex) && entryIt.value().is_boolean())
 										++entryIt;
 									else
 									{
@@ -1203,21 +1223,24 @@ public:
 					this->flag |= 1 << (i + 2)/* 0b 0000 0000 0000 (?)??? ??00 */;
 			}
 			if (unrecordedPluginCount || unrecordedNonPluginCount)
-				this->print("Found " + std::to_string(unrecordedPluginCount) + " unrecorded plugin(s) ($M$) and " + std::to_string(unrecordedNonPluginCount) + " unrecorded plain application(s) ($C$, $D$, or $M$). You are invited to report the generated configurations to " + ReportLink, LogLevel::Info);
+				this->print("Found " + std::to_string(unrecordedPluginCount) + " unrecorded plugin(s) ($M$) and " + std::to_string(unrecordedNonPluginCount) + " unrecorded plain application(s) ($C$, $D$, or $M$). You are invited to report the generated configurations to " + escapeString(ReportLink) + ". ", LogLevel::Info);
 			if (this->j["C"]["_"]["L"].empty())
 				this->j["C"]["_"].erase("L");
-			const size_t effectiveHighestBit = applicationPartitionCount + 2, highestBit = 8;
-			bool localFlag = applicationPartitionCount >= 1;
-			size_t index = 2;
-			for (; index < effectiveHighestBit; ++index)
-				if (!((this->flag >> index) & 1/* 0b 0000 0000 0000 0000 0001 */))
-				{
-					localFlag = false;
-					break;
-				}
-			if (localFlag)
-				for (; index < highestBit; ++index)
-					this->flag |= 1 << index/* 0b 0000 0000 0000 ???? ??00 */;
+			if (applicationPartitionCount >= 1)
+			{
+				size_t index = 2;
+				const size_t effectiveHighestBit = applicationPartitionCount + 2;
+				bool localFlag = true;
+				for (; index < effectiveHighestBit; ++index)
+					if (!((this->flag >> index) & 1/* 0b 0000 0000 0000 0000 0001 */))
+					{
+						localFlag = false;
+						break;
+					}
+				if (localFlag)
+					for (; index < 8; ++index)
+						this->flag |= 1 << index/* 0b 0000 0000 0000 ???? ??00 */;
+			}
 			return this->checkInputFlags();
 		}
 		else
@@ -2053,6 +2076,17 @@ public:
 					this->flag |= 32768/* 0b 0000 1000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputTrickyStoreTargetFilePath))
+				{
+					std::error_code statusErrorCode;
+					if (std::filesystem::is_regular_file(this->outputTrickyStoreTargetFilePath, statusErrorCode) && !statusErrorCode)
+ 					{
+						const std::string backupFilePath = this->outputTrickyStoreTargetFilePath + ".bak";
+						std::error_code backupErrorCode{};
+						if (backupFile(this->outputTrickyStoreTargetFilePath, backupFilePath, backupErrorCode))
+							this->print("Successfully backed up " + escapeString(this->outputTrickyStoreTargetFilePath) + " by copying it to " + escapeString(backupFilePath) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Debug);
+						else
+							this->print("Failed to back up " + escapeString(this->outputTrickyStoreTargetFilePath) + " by copying it to " + escapeString(backupFilePath) + " due to " + escapeString(backupErrorCode.message()) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Warning);
+					}
 					try
 					{
 						std::ofstream outputTrickyStoreTargetFile(this->outputTrickyStoreTargetFilePath);
@@ -2070,6 +2104,7 @@ public:
 					{
 						this->print("Failed to generate the output Tricky Store target text file. ", LogLevel::Error);
 					}
+				}
 				else
 					this->print("Failed to handle the parent directory for the output Tricky Store target text file. ", LogLevel::Error);
 			}
@@ -2142,31 +2177,41 @@ public:
 					}
 				if (!TEESimulatorConfiguration.contains("profiles"))
 					TEESimulatorConfiguration["profiles"] = nlohmann::json::object();
-				TEESimulatorConfiguration["profiles"][MODULE_ID] = nlohmann::json::object();
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["keybox"] = "keybox.xml";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["mode"] = "patch";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["patchLevel"] = nlohmann::json::object();
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["patchLevel"]["system"] = "today";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["patchLevel"]["vendor"] = "YYYY-MM-05";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["patchLevel"]["boot"] = "YYYY-MM-05";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["osVersion"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["brand"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["device"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["product"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["manufacturer"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["model"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["serial"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["imei"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["meid"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["imei2"] = "";
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["apps"] = targetPackageNames;
-				TEESimulatorConfiguration["profiles"][MODULE_ID]["autoIncludeNewApps"] = true;
+				TEESimulatorConfiguration["profiles"][ModuleID] = nlohmann::json::object();
+				TEESimulatorConfiguration["profiles"][ModuleID]["keybox"] = "keybox.xml";
+				TEESimulatorConfiguration["profiles"][ModuleID]["mode"] = "patch";
+				TEESimulatorConfiguration["profiles"][ModuleID]["patchLevel"] = nlohmann::json::object();
+				TEESimulatorConfiguration["profiles"][ModuleID]["patchLevel"]["system"] = "today";
+				TEESimulatorConfiguration["profiles"][ModuleID]["patchLevel"]["vendor"] = "YYYY-MM-05";
+				TEESimulatorConfiguration["profiles"][ModuleID]["patchLevel"]["boot"] = "YYYY-MM-05";
+				TEESimulatorConfiguration["profiles"][ModuleID]["osVersion"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["brand"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["device"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["product"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["manufacturer"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["model"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["serial"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["imei"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["meid"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["imei2"] = "";
+				TEESimulatorConfiguration["profiles"][ModuleID]["apps"] = targetPackageNames;
+				TEESimulatorConfiguration["profiles"][ModuleID]["autoIncludeNewApps"] = true;
 				if ("." == this->outputTEESimulatorConfigurationFilePath)
 				{
 					std::cout << TEESimulatorConfiguration.dump() << std::endl;
 					this->flag |= 131072/* 0b 0010 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputTEESimulatorConfigurationFilePath))
+				{
+					if (isSameFile(this->inputTEESimulatorConfigurationFilePath, this->outputTEESimulatorConfigurationFilePath))
+ 					{
+						const std::string backupFilePath = this->outputTEESimulatorConfigurationFilePath + ".bak";
+						std::error_code backupErrorCode{};
+						if (backupFile(this->outputTEESimulatorConfigurationFilePath, backupFilePath, backupErrorCode))
+							this->print("Successfully backed up " + escapeString(this->outputTEESimulatorConfigurationFilePath) + " by copying it to " + escapeString(backupFilePath) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Debug);
+						else
+							this->print("Failed to back up " + escapeString(this->outputTEESimulatorConfigurationFilePath) + " by copying it to " + escapeString(backupFilePath) + " due to " + escapeString(backupErrorCode.message()) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Warning);
+					}
 					try
 					{
 						std::ofstream outputTEESimulatorConfigurationFile(this->outputTEESimulatorConfigurationFilePath);
@@ -2183,6 +2228,7 @@ public:
 					{
 						this->print("Failed to generate the output TEESimulator configuration JSON file. ", LogLevel::Error);
 					}
+				}
 				else
 					this->print("Failed to handle the parent directory for the TEESimulator configuration JSON file. ", LogLevel::Error);
 			}
@@ -2256,9 +2302,10 @@ public:
 												++index < lineLength && 's' == line[index]
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& ++index < lineLength && 'p' == line[index]
-												&& ++index < lineLength && 'e' == line[index]
-												&& ++index < lineLength && '\"' == line[index]
+												&& (
+													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
+													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
+												) && ++index < lineLength && '\"' == line[index]
 											)
 												++lineFlag;
 											else
@@ -2283,9 +2330,10 @@ public:
 												++index < lineLength && 's' == line[index]
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& ++index < lineLength && 'p' == line[index]
-												&& ++index < lineLength && 'e' == line[index]
-												&& ++index < lineLength && '\'' == line[index]
+												&& (
+													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
+													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
+												) && ++index < lineLength && '\'' == line[index]
 											)
 												++lineFlag;
 											else
@@ -2339,8 +2387,10 @@ public:
 												1 == lineFlag
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& ++index < lineLength && 'p' == line[index]
-												&& ++index < lineLength && 'e' == line[index]
+												&& (
+													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
+													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
+												)
 											)
 												++lineFlag;
 											else
@@ -2414,7 +2464,7 @@ public:
 				std::vector<std::string> scopeString{};
 				scopeString.push_back("scope = [");
 				for (const std::string& targetPackageName : targetPackageNames)
-					scopeString.push_back("  \"" + targetPackageName + "\",");
+					scopeString.push_back("  " + escapeString(targetPackageName) + ",");
 				scopeString.push_back("]");
 				OhMyKeymintInjector.insert(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeEndingIndex), scopeString.begin(), scopeString.end());
 				if ("." == this->outputOhMyKeymintInjectorFilePath)
@@ -2424,6 +2474,16 @@ public:
 					this->flag |= 524288/* 0b 1000 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputOhMyKeymintInjectorFilePath))
+				{
+					if (isSameFile(this->inputOhMyKeymintInjectorFilePath, this->outputOhMyKeymintInjectorFilePath))
+ 					{
+						const std::string backupFilePath = this->outputOhMyKeymintInjectorFilePath + ".bak";
+						std::error_code backupErrorCode{};
+						if (backupFile(this->outputOhMyKeymintInjectorFilePath, backupFilePath, backupErrorCode))
+							this->print("Successfully backed up " + escapeString(this->outputOhMyKeymintInjectorFilePath) + " by copying it to " + escapeString(backupFilePath) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Debug);
+						else
+							this->print("Failed to back up " + escapeString(this->outputOhMyKeymintInjectorFilePath) + " by copying it to " + escapeString(backupFilePath) + " due to " + escapeString(backupErrorCode.message()) + " (" + std::to_string(backupErrorCode.value()) + "). ", LogLevel::Warning);
+					}
 					try
 					{
 						std::ofstream outputOhMyKeymintInjectorFile(this->outputOhMyKeymintInjectorFilePath);
@@ -2441,6 +2501,7 @@ public:
 					{
 						this->print("Failed to generate the output OhMyKeymint injector TOML file. ", LogLevel::Error);
 					}
+				}
 				else
 					this->print("Failed to handle the parent directory for the output OhMyKeymint injector TOML file. ", LogLevel::Error);
 			}
@@ -2463,7 +2524,7 @@ int main(int argc, char* argv[])
 {
 	Generator generator{};
 	bool exitFlag = false;
-	const bool parsingFlag = generator.parseOptions(argc, argv, exitFlag);
+	const bool parsingFlag = generator.parseArguments(argc, argv, exitFlag);
 	if (exitFlag)
 		return EXIT_SUCCESS;
 	else if (parsingFlag && generator.parseJSON() && generator.scanApplicationDirectories())
