@@ -4,7 +4,7 @@ readonly EXIT_FAILURE=1
 readonly EXIT_NOINPUT=66
 readonly EXIT_CANTCREAT=73
 readonly CPP_SOURCE_DIRECTORY_PATH="src"
-readonly EXCLUDED_CPP_FILE_NAME="generate.cpp"
+readonly EXCLUDED_CPP_MAIN_FILE_NAME="generate"
 readonly CPP_BINARY_DIRECTORY_PATH="bin"
 readonly ARCHITECTURE_COMPILER_MAPPINGS=(
 	"arm64-v8a:aarch64-linux-android21-clang++"
@@ -27,7 +27,7 @@ then
 			cppSourceFilePath="${cppSourceFilePath}.cpp"
 		fi
 		cppSourceFilePath="${CPP_SOURCE_DIRECTORY_PATH}/${cppSourceFileName}"
-		if [[ "${cppSourceFileName}" != */* && "${cppSourceFileName}" == *.cpp && "${cppSourceFileName}" != "${EXCLUDED_CPP_FILE_NAME}" && -f "${cppSourceFilePath}" ]];
+		if [[ "${cppSourceFileName}" != */* && "${cppSourceFileName}" == *.cpp && -f "${cppSourceFilePath}" ]];
 		then
 			cppSourceFilePaths+=( "${cppSourceFilePath}" )
 		fi
@@ -36,7 +36,7 @@ else
 	shopt -s nullglob
 	for cppSourceFilePath in "${CPP_SOURCE_DIRECTORY_PATH}"/*.cpp;
 	do
-		if [[ "$(basename -- "${cppSourceFilePath}")" != "${EXCLUDED_CPP_FILE_NAME}" ]];
+		if [[ "$(basename -- "${cppSourceFilePath}" ".cpp")" != "${EXCLUDED_CPP_MAIN_FILE_NAME}" ]];
 		then
 			cppSourceFilePaths+=( "${cppSourceFilePath}" )
 		fi

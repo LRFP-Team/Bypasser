@@ -1229,6 +1229,7 @@
 		"io.github.electroheavenvn.zaloxposed",
 		"io.github.enhancege",
 		"io.github.erenche.syncclipboard",
+		"io.github.ericfl1998.watchsync",
 		"io.github.escays.lyriscope",
 		"io.github.escosis.vivothemehelper",
 		"io.github.ex3124.flymeadblock",
@@ -1534,6 +1535,8 @@
 		"io.github.rushiranpise.cameramod",
 		"io.github.rushiranpise.gameunlocker",
 		"io.github.rushiranpise.modulesmanager",
+		"io.github.ryandxter.paddock",
+		"io.github.ryandxter.padpower",
 		"io.github.s1ddhants1.spotxero",
 		"io.github.s1ddhants1.swiftbackupprem",
 		"io.github.s7prods.app.unblock_wireless_debug",
@@ -1559,6 +1562,7 @@
 		"io.github.solomag.tidalconnectts",
 		"io.github.somilkhan.instaeclipse2",
 		"io.github.sonnetoend.warsawfan",
+		"io.github.soulpursuit.notimportant",
 		"io.github.spacevector.wechatcompatfix",
 		"io.github.sqmy_dor.panoramicaod",
 		"io.github.stars_520.viaswarm",
@@ -1839,6 +1843,7 @@
 		"net.ankio.bluetooth",
 		"net.hestudio.miuitime",
 		"net.lonelytransistor.notificationinsystem",
+		"net.rainview.bettercoloros",
 		"net.wowsoftware.hidemyemulator",
 		"nil.nadph.qnotified",
 		"nnnn.aaaaa.nevercrash",
@@ -2053,5 +2058,5 @@
 		"com.bochk.bocpay": false
 	},
 	"U": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$",
-	"V": "3.8.5.6+HKT20261202005727589257378"
+	"V": "3.8.5.6+HKT20261202183153604989946"
 }

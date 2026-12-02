@@ -2,26 +2,39 @@
 
 This is a developing rooting-layer system module for systematically bypassing environment detection related to LRFP for Android devices, where the abbreviation "LRFP" stands for Low-level, Rooting, Frameworks, and Plugins. 
 
-This module will only take effect when users install it or click the ``action`` button. The currently supported features are as follows. 
+The currently supported features are as follows. 
 
-- Welcome (0b0000X): Perform built-in configurations for this module. 
-- Update (0b000X0): Perform regular dynamic updates for ``actionA.sh``/``actionB.sh``, the specified generator, and the web UI, including the database. Network access to GitHub is required. 
-- Zygisk Traces (0b00X00): Deploy correct configurations for different Zygisk solutions according to the Zygisk implementation, Shamiko, NoHello, and Zygisk Assistant modules used. 
-- Generation (0b0X000): Generate relevant configurations for the following items based on the cloud database and local packages. Remove old configuration directories of HMA and its variants if the action is confirmed by users. Users are required to manually import the configurations via HMA or one of its variants. 
-  - HMA (Configurations 92 and 93)
-  - HMA-OSS (Configuration 93)
-  - Tricky Store (``${adbDirectory}/tricky_store`` -> ``${adbDirectory}/tricky_store/target.txt``)
-  - TEESimulator 4.x (``${adbDirectory}/teesim/config.json``)
-  - OhMyKeymint (``${adbDirectory}/omk/omkdata/injector.toml``)
-- Shell (0bX0000): Perform some shell commands. Please check ``actionA.sh`` for details. 
-  - Disable sensitive applications automatically installed by Google. 
-  - Handle sensitive policies and properties. 
-  - Disable ``adb_root`` and enable ``selinux_hide`` if ``ksud`` is available. 
-  - Check whether the kernel version involves banned strings. 
-  - Check whether the ROM is signed with release keys and whether the build type is ``user``. 
-  - Patch ``/etc/compatconfig/services-platform-compat-config.xml``. 
-  - Enable the feature to hide desktop icons on devices running Android 10 or above. 
-  - Enforce SELinux (Use ``setenforce 0`` to switch to permissive temporarily if necessary). 
+- ``action.sh`` and its two subscripts (will only take effect when users install this module or click the ``action`` button in the root manager)
+  - Welcome (0b0000X): Perform built-in configurations for this module. 
+  - Update (0b000X0): Perform regular dynamic updates for ``actionA.sh``/``actionB.sh``, the specified generator, and the web UI, including the database. Network access to GitHub is required. 
+  - Zygisk Traces (0b00X00): Deploy correct configurations for different Zygisk solutions according to the Zygisk implementation, Shamiko, NoHello, and Zygisk Assistant modules used. 
+  - Generation (0b0X000): Generate relevant configurations for the following items based on the (cached) cloud database and local packages. Remove old configuration directories of HMA and its variants if the action is confirmed by users. 
+    - HMA (Configurations 92 and 93): Users are required to manually import the configurations via HMA. 
+    - HMA-OSS (Configuration 93): Users are required to manually import the configurations via HMA or one of its variants. 
+    - Tricky Store (``${adbDirectory}/tricky_store`` -> ``${adbDirectory}/tricky_store/target.txt``): Automatically back up ``${adbDirectory}/tricky_store/target.txt`` by copying it to ``${adbDirectory}/tricky_store/target.txt.bak`` before writing to it. 
+    - TEESimulator 4.x (``${adbDirectory}/teesim/config.json``): Automatically back up ``${adbDirectory}/teesim/config.json`` by copying it to ``${adbDirectory}/teesim/config.json.bak`` before writing to it. 
+    - OhMyKeymint (``${adbDirectory}/omk/omkdata/injector.toml``): Automatically back up ``${adbDirectory}/omk/omkdata/injector.toml`` by copying it to ``${adbDirectory}/omk/omkdata/injector.toml.bak`` before writing to it. 
+  - Shell (0bX0000): Perform some shell commands. Please check ``actionA.sh`` for details. 
+    - Disable sensitive applications automatically installed by Google. 
+    - Handle sensitive policies and properties. 
+    - Disable ``adb_root`` and enable ``selinux_hide`` if ``ksud`` is available. 
+    - Check whether the kernel version involves banned strings. 
+    - Check whether the ROM is signed with release keys and whether the build type is ``user``. 
+    - Patch ``/etc/compatconfig/services-platform-compat-config.xml``. 
+    - Enable the feature to hide desktop icons on devices running Android 10 or above. 
+    - Enforce SELinux (Use ``setenforce 0`` to switch to permissive temporarily if necessary). 
+- ``post-fs-data.sh``
+  - Load all the ``*.ko`` images under ``/data/adb/loader`` when ``ksud`` or ``ksud_susfs`` is available. 
+- ``webroot``
+  - Dynamically update the shell scripts
+  - Dynamically update the database
+  - Dynamically update the generators
+  - Import files to ``/data/adb/``
+    - keybox (*.xml)
+      - ``/data/adb/tricky_store/keybox.xml``
+      - ``/data/adb/teesim/keybox.xml``
+      - ``/data/adb/omk/omkdata/keybox.xml``
+    - Import *.ko to ``/data/adb/loader/``
 
 Please be aware that this module will only optimize the rooting and injection environments based on the current environments. 
 This module will not include, install, enable, disable, or uninstall any other modules or plugins. 

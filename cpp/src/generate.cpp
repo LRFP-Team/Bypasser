@@ -1,9 +1,12 @@
-#include <iostream>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <regex>
 #include <vector>
+
 #include <android/api-level.h>
+#include <unistd.h>
+
 #include "json.hpp" // https://github.com/nlohmann/json
 
 
@@ -71,11 +74,146 @@ enum class LogLevel : unsigned char
 };
 
 
+class Logger
+{
+private:
+	inline static constexpr LogLevel DefaultLevel = LogLevel::Info;
+	inline static const bool ColoringDisabled = ::isatty(STDERR_FILENO) == 0;
+	inline static const std::string ContentColor = ColoringDisabled ? "" : "\u001B[0m";
+	inline static const std::string TraceTag = ColoringDisabled ? "[Trace]" : ContentColor + "\u001B[2;37m[Trace]" + ContentColor + " ";
+	inline static const std::string DebugTag = ColoringDisabled ? "[Debug]" : ContentColor + "\u001B[2;93m[Debug]" + ContentColor + " ";
+	inline static const std::string InfoTag = ColoringDisabled ? "[Info]" : ContentColor + "\u001B[32m[Info]" + ContentColor + " ";
+	inline static const std::string WarningTag = ColoringDisabled ? "[Warning]" : ContentColor + "\u001B[33m[Warning]" + ContentColor + " ";
+	inline static const std::string ErrorTag = ColoringDisabled ? "[Error]" : ContentColor + "\u001B[31m[Error]" + ContentColor + " ";
+	inline static const std::string FatalTag = ColoringDisabled ? "[Fatal]" : ContentColor + "\u001B[91m[Fatal]" + ContentColor + " ";
+	
+	LogLevel logLevel = DefaultLevel;
+	
+public:
+	Logger()
+	{
+		
+	}
+	void setToDefaultLevel()
+	{
+		this->logLevel = DefaultLevel;
+	}
+	static std::string logLevel2string(const LogLevel level)
+	{
+		switch (level)
+		{
+		case LogLevel::All:
+			return "All (" + std::to_string(static_cast<unsigned int>(LogLevel::All)) + ")";
+		case LogLevel::Trace:
+			return "Trace (" + std::to_string(static_cast<unsigned int>(LogLevel::Trace)) + ")";
+		case LogLevel::Debug:
+			return "Debug (" + std::to_string(static_cast<unsigned int>(LogLevel::Debug)) + ")";
+		case LogLevel::Info:
+			return "Info (" + std::to_string(static_cast<unsigned int>(LogLevel::Info)) + ")";
+		case LogLevel::Warning:
+			return "Warning (" + std::to_string(static_cast<unsigned int>(LogLevel::Warning)) + ")";
+		case LogLevel::Error:
+			return "Error (" + std::to_string(static_cast<unsigned int>(LogLevel::Error)) + ")";
+		case LogLevel::Fatal:
+			return "Fatal (" + std::to_string(static_cast<unsigned int>(LogLevel::Fatal)) + ")";
+		default:
+			return "Off (" + std::to_string(static_cast<unsigned int>(LogLevel::Off)) + ")";
+		}
+	}
+	static LogLevel getDefaultLevel()
+	{
+		return DefaultLevel;
+	}
+	bool setLogLevel(const char level)
+	{
+		switch (level)
+		{
+		case 'A':
+		case 'a':
+			this->logLevel = LogLevel::All;
+			break;
+		case 'T':
+		case 't':
+			this->logLevel = LogLevel::Trace;
+			break;
+		case 'D':
+		case 'd':
+			this->logLevel = LogLevel::Debug;
+			break;
+		case 'I':
+		case 'i':
+			this->logLevel = LogLevel::Info;
+			break;
+		case 'W':
+		case 'w':
+			this->logLevel = LogLevel::Warning;
+			break;
+		case 'E':
+		case 'e':
+			this->logLevel = LogLevel::Error;
+			break;
+		case 'F':
+		case 'f':
+			this->logLevel = LogLevel::Fatal;
+			break;
+		case 'O':
+		case 'o':
+			this->logLevel = LogLevel::Off;
+			break;
+		default:
+		{
+			constexpr unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
+			if constexpr (/*0 <= lowerBound && */lowerBound <= upperBound && upperBound <= 9)
+			{
+				const unsigned char x = level >= '0' ? static_cast<unsigned char>(level) - '0' : static_cast<unsigned char>(level);
+				if (lowerBound <= x && x <= upperBound)
+					this->logLevel = static_cast<LogLevel>(x);
+				else
+					return false;
+			}
+			else
+				return false;
+			break;
+		}
+		}
+		return true;
+	}
+	bool print(const std::string& content, const LogLevel level) const
+	{
+		if (level >= this->logLevel)
+			switch (level)
+			{
+			case LogLevel::Trace:
+				std::cerr << TraceTag << content << std::endl;
+				return true;
+			case LogLevel::Debug:
+				std::cerr << DebugTag << content << std::endl;
+				return true;
+			case LogLevel::Info:
+				std::cerr << InfoTag << content << std::endl;
+				return true;
+			case LogLevel::Warning:
+				std::cerr << WarningTag << content << std::endl;
+				return true;
+			case LogLevel::Error:
+				std::cerr << ErrorTag << content << std::endl;
+				return true;
+			case LogLevel::Fatal:
+				std::cerr << FatalTag << content << std::endl;
+				return true;
+			default:
+				return false;
+			}
+		else
+			return false;
+
+	}
+};
+
 class Generator
 {
 private:
 	inline static constexpr const char* DefaultDatabaseFilePath = "database.json";
-	inline static constexpr LogLevel DefaultLevel = LogLevel::Info;
 	inline static const std::vector<std::string> HelpOptions{ "?", "/?", "-?", "h", "/h", "-h", "help", "/help", "--help" };
 	inline static const std::vector<std::string> InputDatabaseOptions{ "i", "/i", "-i", "inputDatabase", "/inputDatabase", "--inputDatabase" };
 	inline static const std::vector<std::string> InputOhMyKeymintInjectorOptions{ "ii", "/ii", "-ii", "inputOhMyKeymintInjector", "/inputOhMyKeymintInjector", "--inputOhMyKeymintInjector" };
@@ -107,7 +245,7 @@ private:
 	std::string inputDatabaseFilePath = DefaultDatabaseFilePath;
 	std::string inputOhMyKeymintInjectorFilePath{};
 	std::string inputTEESimulatorConfigurationFilePath{};
-	LogLevel logLevel = DefaultLevel;
+	Logger logger{};
 	std::string outputHmaV92BlacklistFilePath{};
 	std::string outputHmaV92WhitelistFilePath{};
 	std::string outputHmaV93BlacklistFilePath{};
@@ -160,28 +298,6 @@ private:
 		return s;
 	}
 	static std::string vector2string(const std::vector<std::string>& arguments) { return vector2string(arguments, "[", "|", "]"); }
-	static std::string logLevel2string(const LogLevel level)
-	{
-		switch (level)
-		{
-		case LogLevel::All:
-			return "All (" + std::to_string(static_cast<unsigned int>(LogLevel::All)) + ")";
-		case LogLevel::Trace:
-			return "Trace (" + std::to_string(static_cast<unsigned int>(LogLevel::Trace)) + ")";
-		case LogLevel::Debug:
-			return "Debug (" + std::to_string(static_cast<unsigned int>(LogLevel::Debug)) + ")";
-		case LogLevel::Info:
-			return "Info (" + std::to_string(static_cast<unsigned int>(LogLevel::Info)) + ")";
-		case LogLevel::Warning:
-			return "Warning (" + std::to_string(static_cast<unsigned int>(LogLevel::Warning)) + ")";
-		case LogLevel::Error:
-			return "Error (" + std::to_string(static_cast<unsigned int>(LogLevel::Error)) + ")";
-		case LogLevel::Fatal:
-			return "Fatal (" + std::to_string(static_cast<unsigned int>(LogLevel::Fatal)) + ")";
-		default:
-			return "Off (" + std::to_string(static_cast<unsigned int>(LogLevel::Off)) + ")";
-		}
-	}
 	static std::string escapeString(const std::string& s)
 	{
 		return nlohmann::json(s).dump(-1, '\t', true);
@@ -194,7 +310,7 @@ private:
 		std::cout << "\t" << vector2string(InputDatabaseOptions) << " <path>\t\tSpecify the input database JSON file path. The default value is " << escapeString(DefaultDatabaseFilePath) << ". " << std::endl;
 		std::cout << "\t" << vector2string(InputOhMyKeymintInjectorOptions) << " <path>\t\tSpecify the input OhMyKeymint injector TOML file path. " << std::endl;
 		std::cout << "\t" << vector2string(InputTEESimulatorConfigurationOptions) << " <path>\t\tSpecify the input TEESimulator configuration JSON file path. " << std::endl;
-		std::cout << "\t" << vector2string(LogLevelOptions) << " <level>\t\tSpecify the log level (std::cerr) from " << logLevel2string(LogLevel::All) << " to " << logLevel2string(LogLevel::Off) << ". The default value is " << logLevel2string(DefaultLevel) << ". " << std::endl;
+		std::cout << "\t" << vector2string(LogLevelOptions) << " <level>\t\tSpecify the log level (std::cerr) from " << Logger::logLevel2string(LogLevel::All) << " to " << Logger::logLevel2string(LogLevel::Off) << ". The default value is " << Logger::logLevel2string(Logger::getDefaultLevel()) << ". " << std::endl;
 		std::cout << "\t" << vector2string(OutputHmaV92BlacklistOptions) << " <path>\t\tSpecify the output HMA v92 blacklist configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputHmaV92WhitelistOptions) << " <path>\t\tSpecify the output HMA v92 whitelist configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputHmaV93BlacklistOptions) << " <path>\t\tSpecify the output HMA v93 blacklist configuration JSON file path. " << std::endl;
@@ -219,32 +335,7 @@ private:
 	}
 	bool print(const std::string& content, const LogLevel level) const
 	{
-		if (level >= this->logLevel)
-			switch (level)
-			{
-			case LogLevel::Trace:
-				std::cerr << "Trace: " << content << std::endl;
-				return true;
-			case LogLevel::Debug:
-				std::cerr << "Debug: " << content << std::endl;
-				return true;
-			case LogLevel::Info:
-				std::cerr << "Info: " << content << std::endl;
-				return true;
-			case LogLevel::Warning:
-				std::cerr << "Warning: " << content << std::endl;
-				return true;
-			case LogLevel::Error:
-				std::cerr << "Error: " << content << std::endl;
-				return true;
-			case LogLevel::Fatal:
-				std::cerr << "Fatal: " << content << std::endl;
-				return true;
-			default:
-				return false;
-			}
-		else
-			return false;
+		return this->logger.print(content, level);
 	}
 	bool checkoutApplication(const std::string& apkFilePath, bool& isPlugin)
 	{
@@ -682,7 +773,7 @@ public:
 			this->inputDatabaseFilePath = DefaultDatabaseFilePath;
 			this->inputOhMyKeymintInjectorFilePath.clear();
 			this->inputTEESimulatorConfigurationFilePath.clear();
-			this->logLevel = DefaultLevel;
+			this->logger.setToDefaultLevel();
 			this->outputHmaV92BlacklistFilePath.clear();
 			this->outputHmaV92WhitelistFilePath.clear();
 			this->outputHmaV93BlacklistFilePath.clear();
@@ -729,56 +820,10 @@ public:
 				}
 			else if (containsIgnoreCase(LogLevelOptions, argv[i]))
 				if (++i < argc)
-					switch (argv[i][0])
-					{
-					case 'A':
-					case 'a':
-						this->logLevel = LogLevel::All;
-						break;
-					case 'T':
-					case 't':
-						this->logLevel = LogLevel::Trace;
-						break;
-					case 'D':
-					case 'd':
-						this->logLevel = LogLevel::Debug;
-						break;
-					case 'I':
-					case 'i':
-						this->logLevel = LogLevel::Info;
-						break;
-					case 'W':
-					case 'w':
-						this->logLevel = LogLevel::Warning;
-						break;
-					case 'E':
-					case 'e':
-						this->logLevel = LogLevel::Error;
-						break;
-					case 'F':
-					case 'f':
-						this->logLevel = LogLevel::Fatal;
-						break;
-					case 'O':
-					case 'o':
-						this->logLevel = LogLevel::Off;
-						break;
-					default:
-					{
-						constexpr unsigned char lowerBound = static_cast<unsigned char>(LogLevel::All), upperBound = static_cast<unsigned char>(LogLevel::Off);
-						if constexpr (/*0 <= lowerBound && */lowerBound <= upperBound && upperBound <= 9)
-						{
-							const unsigned char x = argv[i][0] >= '0' ? static_cast<unsigned char>(argv[i][0]) - '0' : static_cast<unsigned char>(argv[i][0]);
-							if (lowerBound <= x && x <= upperBound)
-								this->logLevel = static_cast<LogLevel>(x);
-							else
-								this->print("The passed log level cannot be recognized, which has been skipped. ", LogLevel::Warning);
-						}
-						else
-							this->print("The passed log level cannot be recognized, which has been skipped. ", LogLevel::Warning);
-						break;
-					}
-					}
+				{
+					if (!this->logger.setLogLevel(argv[i][0]))
+						this->print("The passed log level cannot be recognized, which has been skipped. ", LogLevel::Warning);
+				}
 				else
 				{
 					missingArgument = true;
@@ -989,7 +1034,7 @@ public:
 										/* Compatible with $C^*$ */
 										for (const nlohmann::json& value : entryIt.value())
 											if (value.is_string() && std::regex_match(value.get<std::string>(), PatternRegex))
-												this->j["C"][""][entryIt.key()].push_back(value.get<std::string>());
+												this->j["C"][""].push_back(value.get<std::string>());
 											else
 												++removedValueCount;
 										entryIt = this->j["C"].erase(entryIt);
@@ -2273,9 +2318,9 @@ public:
 						if (targetPackageNames.end() != position)
 							targetPackageNames.erase(position);
 					}
-				std::string line{};
 				std::vector<std::string> OhMyKeymintInjector{};
 				size_t scopeStartingIndex = (size_t)(-1), scopeEndingIndex = (size_t)(-1);
+				std::string scopeKey = "scope";
 				if (this->inputOhMyKeymintInjectorFilePath.empty() || "." == this->inputOhMyKeymintInjectorFilePath)
 					this->flag |= 262144/* 0b 0100 0000 0000 0000 0000 */;
 				else
@@ -2284,6 +2329,7 @@ public:
 						std::ifstream inputOhMyKeymintInjectorFile(this->inputOhMyKeymintInjectorFilePath);
 						if (inputOhMyKeymintInjectorFile.is_open())
 						{
+							std::string line{};
 							while (std::getline(inputOhMyKeymintInjectorFile, line))
 							{
 								if (!line.empty() && line.back() == '\r')
@@ -2302,12 +2348,29 @@ public:
 												++index < lineLength && 's' == line[index]
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& (
-													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
-													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
-												) && ++index < lineLength && '\"' == line[index]
 											)
-												++lineFlag;
+											{
+												if (
+													++index < lineLength && 'o' == line[index]
+													&& ++index < lineLength && 'p' == line[index]
+													&& ++index < lineLength && '\"' == line[index]
+												)
+												{
+													scopeKey = "scoop";
+													++lineFlag;
+												}
+												else if (
+													++index < lineLength && 'p' == line[index]
+													&& ++index < lineLength && 'e' == line[index]
+													&& ++index < lineLength && '\"' == line[index]
+												)
+												{
+													scopeKey = "scope";
+													++lineFlag;
+												}
+												else
+													lineFlag = 0;
+											}
 											else
 												lineFlag = 0;
 										else if (4 == lineFlag || 5 == lineFlag)
@@ -2330,12 +2393,29 @@ public:
 												++index < lineLength && 's' == line[index]
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& (
-													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
-													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
-												) && ++index < lineLength && '\'' == line[index]
 											)
-												++lineFlag;
+											{
+												if (
+													++index < lineLength && 'o' == line[index]
+													&& ++index < lineLength && 'p' == line[index]
+													&& ++index < lineLength && '\'' == line[index]
+												)
+												{
+													scopeKey = "scoop";
+													++lineFlag;
+												}
+												else if (
+													++index < lineLength && 'p' == line[index]
+													&& ++index < lineLength && 'e' == line[index]
+													&& ++index < lineLength && '\'' == line[index]
+												)
+												{
+													scopeKey = "scope";
+													++lineFlag;
+												}
+												else
+													lineFlag = 0;
+											}
 											else
 												lineFlag = 0;
 										else if (4 == lineFlag || 5 == lineFlag)
@@ -2387,12 +2467,27 @@ public:
 												1 == lineFlag
 												&& ++index < lineLength && 'c' == line[index]
 												&& ++index < lineLength && 'o' == line[index]
-												&& (
-													(++index < lineLength && 'o' == line[index] && ++index < lineLength && 'p' == line[index])
-													|| (++index < lineLength && 'p' == line[index] && ++index < lineLength && 'e' == line[index])
-												)
 											)
-												++lineFlag;
+											{
+												if (
+													++index < lineLength && 'o' == line[index]
+													&& ++index < lineLength && 'p' == line[index]
+												)
+												{
+													scopeKey = "scoop";
+													++lineFlag;
+												}
+												else if (
+													++index < lineLength && 'p' == line[index]
+													&& ++index < lineLength && 'e' == line[index]
+												)
+												{
+													scopeKey = "scope";
+													++lineFlag;
+												}
+												else
+													lineFlag = 0;
+											}
 											else
 												lineFlag = 0;
 										}
@@ -2460,13 +2555,18 @@ public:
 					scopeEndingIndex = 0;
 				}
 				else
+				{
+					this->print("Parsed ``scopeStartingIndex = " + std::to_string(scopeStartingIndex) + "`` and ``scopeEndingIndex = " + std::to_string(scopeEndingIndex) + "`` among the " + std::to_string(OhMyKeymintInjector.size()) + " line(s) in " + escapeString(this->inputOhMyKeymintInjectorFilePath) + ". ", LogLevel::Debug);
 					OhMyKeymintInjector.erase(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeStartingIndex), OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeEndingIndex + 1));
-				std::vector<std::string> scopeString{};
-				scopeString.push_back("scope = [");
+					this->print("After erasing, ``OhMyKeymintInjector.size()`` is " + std::to_string(OhMyKeymintInjector.size()) + ". ", LogLevel::Debug);
+				}
+				std::vector<std::string> scopeVector{};
+				scopeVector.push_back(scopeKey + " = [");
 				for (const std::string& targetPackageName : targetPackageNames)
-					scopeString.push_back("  " + escapeString(targetPackageName) + ",");
-				scopeString.push_back("]");
-				OhMyKeymintInjector.insert(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeEndingIndex), scopeString.begin(), scopeString.end());
+					scopeVector.push_back("  " + escapeString(targetPackageName) + ",");
+				scopeVector.push_back("]");
+				OhMyKeymintInjector.insert(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeStartingIndex), scopeVector.begin(), scopeVector.end());
+				this->print("After inserting " + std::to_string(scopeVector.size()) + " line(s) at ``OhMyKeymintInjector[" + std::to_string(scopeStartingIndex) + "]``, ``OhMyKeymintInjector.size()`` is " + std::to_string(OhMyKeymintInjector.size()) + ". ", LogLevel::Debug);
 				if ("." == this->outputOhMyKeymintInjectorFilePath)
 				{
 					for (const std::string& line : OhMyKeymintInjector)
@@ -2509,7 +2609,7 @@ public:
 		}
 		else
 		{
-			this->print("Please parse the input database JSON file and conduct the local scanning before generating the Tricky Store target text file. ", LogLevel::Error);
+			this->print("Please parse the input database JSON file and conduct the local scanning before generating the OhMyKeymint injector TOML file. ", LogLevel::Error);
 			return false;
 		}
 	}
