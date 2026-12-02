@@ -1,19 +1,20 @@
 #!/system/bin/sh
+exitStatus=${EXIT_SUCCESS}
 
 # Welcome (0b0000X) #
 readonly EXIT_SUCCESS=0
 readonly EXIT_FAILURE=1
 readonly EOF=255
 readonly moduleName="Bypasser"
-readonly actionDirectoryPath="$(dirname "$0")"
+readonly moduleDirectoryPath="$(dirname "$0")"
 readonly moduleID="bypasser"
-readonly adbDirectory="../.."
-readonly apatchFolder="${adbDirectory}/ap"
-readonly magiskFolder="${adbDirectory}/magisk"
-readonly ksuFolder="${adbDirectory}/ksu"
-readonly magiskVulnerabilityVersion=27007
+readonly DefaultAndroidVersion=17
+readonly AdbDirectoryPath="/data/adb"
+readonly KSUDirectoryPath="${AdbDirectoryPath}/ksu"
+readonly ApatchDirectoryPath="${AdbDirectoryPath}/ap"
+readonly MagiskDirectoryPath="${AdbDirectoryPath}/magisk"
+readonly MagiskVulnerabilityVersion=27007
 readonly startTime=$(date '+%s.%N')
-exitCode=${EXIT_SUCCESS}
 
 function clearCaches
 {
@@ -23,59 +24,59 @@ function clearCaches
 
 function setPermissions
 {
-	returnCode=${EXIT_SUCCESS}
-	if [[ -n "$(find . -type d -exec chmod 555 {} \; 2>&1)" ]];
+	returnStatus=${EXIT_SUCCESS}
+	if [ -n "$(find . -type d -exec chmod 555 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f ! -name "*.sh" -exec chmod 444 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f ! -name "*.sh" -exec chmod 444 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f -name "*.sh" -exec chmod 544 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f -name "*.sh" -exec chmod 544 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	if ! chown -R root:root ".";
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	return ${returnCode}
+	return ${returnStatus}
 }
 
-echo "Welcome to the \`\`action.sh\`\` of the rooting-layer system module ${moduleName}! "
+echo "Welcome to the \`\`action.sh\`\` of the ${moduleName} rooting-layer system module! "
 echo "The absolute path to this script slot is \"$(cd "$(dirname "$0")" && pwd)/$(basename "$0")\". "
 clearCaches
-if [[ $? -eq ${EXIT_SUCCESS} ]];
+if [ "$?" -eq "${EXIT_SUCCESS}" ];
 then
 	echo "Successfully cleared caches. "
 else
-	exitCode=$((exitCode | ${EXIT_FAILURE}))
+	exitStatus=$((exitStatus | ${EXIT_FAILURE}))
 	echo "Failed to clear caches. "
 fi
-chmod 755 "${actionDirectoryPath}" && cd "${actionDirectoryPath}"
-if [[ $? -eq ${EXIT_SUCCESS} && "$(basename "$(pwd)")" == "${moduleID}" ]];
+chmod 755 "${moduleDirectoryPath}" && cd "${moduleDirectoryPath}"
+if [[ "$?" -eq "${EXIT_SUCCESS}" && "$(basename -- "$(pwd)")" == "${moduleID}" ]];
 then
 	echo "The current working directory is \"$(pwd)\". "
 	setPermissions
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
 		echo "Successfully set permissions. "
 	else
-		exitCode=$((exitCode | ${EXIT_FAILURE}))
+		exitStatus=$((exitStatus | ${EXIT_FAILURE}))
 		echo "Failed to set permissions. "
 	fi
 else
 	echo "The working directory \"$(pwd)\" is unexpected. "
-	exitCode=$((exitCode | ${EXIT_FAILURE}))
+	exitStatus=$((exitStatus | ${EXIT_FAILURE}))
 fi
 androidVersion="$(getprop ro.build.version.release)"
-androidVersion=${androidVersion%%.*}
+androidVersion="${androidVersion%%.*}"
 if echo "${androidVersion}" | grep -qE '^[0-9]+$';
 then
 	echo "The Android major version is ${androidVersion}. "
 else
-	androidVersion=17
+	androidVersion=${DefaultAndroidVersion}
 	echo "Failed to detect the Android major version, which has been defaulted to ${androidVersion}. "
 fi
 bootMode=""
@@ -87,9 +88,10 @@ case "$(dumpsys display 2>/dev/null | grep -o 'mSafeMode=[a-z]*' | cut -d '=' -f
 		bootMode="normal"
 		;;
 esac
+pauseFlag="true"
 if [[ "true" == "${BOOTMODE}" || -n "${bootMode}" ]];
 then
-	if [[ -n "${bootMode}" ]];
+	if [ -n "${bootMode}" ];
 	then
 		echo "Booted: The device is working in ${bootMode} mode. "
 	else
@@ -97,27 +99,35 @@ then
 	fi
 	if [[ "true" == "${KSU}" ]];
 	then
+		if [[ "true" == "${KSU_SUKISU}" || "true" == "${BAKASU}" ]];
+		then
+			pauseFlag="false"
+		fi
 		echo "KSU (${KSU_VER_CODE}): Please "
 		echo "- deploy the latest BakaSU (LKM mode) with only applications requiring root privileges configured and granted in the BakaSU Manager, "
 		echo "- embed the latest SUSFS matching the kernel version via \`\`ksud insmod *.ko\`\` with the latest BRENE system module installed, "
 		echo "- install the latest Zygisk Next module as a system module with Denylist Policy set to Unmount Only, "
 		echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 		echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-		if [[ ${androidVersion} -ge 12 ]];
+		if [ "${androidVersion}" -ge 12 ];
 		then
 			echo "- install the latest OhMyKeymint module as a system module, "
 			echo "- install the latest Audit Patch module as a system module, and"
 			echo "- activate the latest FuseFixer plugin. "
 		else
 			echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-			echo "- install the latest TEESimulator module as a system module with the correct configurations, "
+			echo "- install the latest TEESimulator module as a system module with the correct configurations, and"
 			echo "- install the latest Audit Patch module as a system module. "
 		fi
-		if [[ -d "${apatchFolder}" ]];
+		if [ ! -d "${KSUDirectoryPath}" ];
+		then
+			echo "The KSU directory does not exist while KSU or one of its variants is using. "
+		fi
+		if [ -d "${ApatchDirectoryPath}" ];
 		then
 			echo "The Apatch directory exists while KSU or one of its variants is using. Please consider removing the Apatch directory. "
 		fi
-		if [[ -d "${magiskFolder}" ]];
+		if [ -d "${MagiskDirectoryPath}" ];
 		then
 			echo "The Magisk directory exists while KSU or one of its variants is using. Please consider removing the Magisk directory. "
 		fi
@@ -126,49 +136,61 @@ then
 		echo "Apatch (${APATCH_VER_CODE}): Please "
 		echo "- deploy the latest Apatch with only applications requiring root privileges configured and granted in the Apatch Manager, "
 		echo "- embed the latest NoHello as a kernel module, "
-		if [[ ${androidVersion} -le 12 ]];
+		if [ "${androidVersion}" -le 12 ];
 		then
 			echo "- embed the latest Cherish Peekaboo as a kernel module, "
 		fi
 		echo "- install the latest Zygisk Next module as a system module with Denylist Policy set to Unmount Only, "
 		echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 		echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-		if [[ ${androidVersion} -ge 12 ]];
+		if [ "${androidVersion}" -ge 12 ];
 		then
 			echo "- install the latest OhMyKeymint module as a system module, "
 			echo "- install the latest Audit Patch module as a system module, and"
 			echo "- activate the latest FuseFixer plugin. "
 		else
 			echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
-			echo "- install the latest TEESimulator module as a system module with the correct configurations, "
+			echo "- install the latest TEESimulator module as a system module with the correct configurations, and"
 			echo "- install the latest Audit Patch module as a system module. "
 		fi
-		if [[ -d "${magiskFolder}" ]];
+		if [ -d "${KSUDirectoryPath}" ];
 		then
-			echo "The Magisk directory exists while the Apatch is using. Please consider removing the Magisk directory. "
+			echo "The KSU directory exists while Apatch is using. Please consider removing the KSU directory. "
 		fi
-		if [[ -d "${ksuFolder}" ]];
+		if [ ! -d "${ApatchDirectoryPath}" ];
 		then
-			echo "The KSU directory exists while the Apatch is using. Please consider removing the KSU directory. "
+			echo "The Apatch directory does not exist while Apatch is using. "
+		fi
+		if [ -d "${MagiskDirectoryPath}" ];
+		then
+			echo "The Magisk directory exists while Apatch is using. Please consider removing the Magisk directory. "
 		fi
 	else
-		if [[ -z "${MAGISK_VER_CODE}" ]];
+		if command -v magisk >/dev/null 2>&1;
 		then
-			MAGISK_VER_CODE="$(magisk -V)" &> /dev/null
-		fi
-		if [[ -z "${MAGISK_VER}" ]];
-		then
-			MAGISK_VER="$(magisk -v | cut -d ':' -f1)" &> /dev/null
+			if [ -z "${MAGISK_VER_CODE}" ];
+			then
+				MAGISK_VER_CODE="$(magisk -V)"
+				if ! echo "${MAGISK_VER_CODE}" | grep -qE '^(0|[1-9][0-9]*)$';
+				then
+					MAGISK_VER_CODE=""
+				fi
+			fi
+			if [ -z "${MAGISK_VER}" ];
+			then
+				MAGISK_VER="$(magisk -v | cut -d ':' -f1)"
+			fi
 		fi
 		if [[ -n "${MAGISK_VER_CODE}" ]];
 		then
+			pauseFlag="false"
 			if [[ "${MAGISK_VER}" == *-kitsune || "${MAGISK_VER}" == *-delta ]];
 			then
 				echo "Magisk Delta (${MAGISK_VER_CODE}): Please "
 				echo "- deploy the latest Magisk Delta with the built-in Zygisk enabled, the whitelist mode enabled, and only applications requiring root privileges configured and granted in the Magisk Delta Manager, "
 				echo "- install the latest LSPosed module as a system module with logging disabled and the narrowest scope configured for each plugin, "
 				echo "- install the latest HMA-OSS module as a system module with the correct configurations, "
-				if [[ ${androidVersion} -ge 12 ]];
+				if [[ "${androidVersion}" -ge 12 ]];
 				then
 					echo "- install the latest OhMyKeymint module as a system module, "
 					echo "- install the latest Audit Patch module as a system module, "
@@ -177,7 +199,7 @@ then
 				else
 					echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
 					echo "- install the latest TEESimulator module as a system module with the correct configurations, "
-					echo "- install the latest Audit Patch module as a system module, "
+					echo "- install the latest Audit Patch module as a system module, and"
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional). "
 				fi
 				echo "Please consider switching to the latest Magisk Alpha if possible. "
@@ -209,22 +231,26 @@ then
 				else
 					echo "- install the latest Play Integrity Fix (PIF) module as a system module, "
 					echo "- install the latest TEESimulator module as a system module with the correct configurations, "
-					echo "- install the latest Audit Patch module as a system module, "
+					echo "- install the latest Audit Patch module as a system module, and"
 					echo "- install the latest bindhosts or the built-in Systemless hosts module (optional). "
 				fi
 			fi
-			if [[ ${MAGISK_VER_CODE} -lt ${magiskVulnerabilityVersion} ]];
+			if [ "${MAGISK_VER_CODE}" -lt "${MagiskVulnerabilityVersion}" ];
 			then
-				echo "Magisk versions before ${magiskVulnerabilityVersion} can contain severe privilege escalation vulnerability. You are using Magisk ${MAGISK_VER_CODE}. Please update it as soon as possible. "
+				echo "Magisk versions before ${MagiskVulnerabilityVersion} can contain severe privilege escalation vulnerability. You are using Magisk ${MAGISK_VER_CODE}. Please update it as soon as possible. "
 			fi
 			uname -r | grep -qE -- '-android[0-9]+-' && echo "Unavoidable Magisk detection methods have been publicly disclosed. Please consider using KernelSU or its variants. "
-			if [[ -d "${apatchFolder}" ]];
+			if [ -d "${KSUDirectoryPath}" ];
 			then
-				echo "The Apatch directory exists while the Magisk is using. Please consider removing the Apatch directory. "
+				echo "The KSU directory exists while Magisk or one of its variants is using. Please consider removing the KSU directory. "
 			fi
-			if [[ -d "${ksuFolder}" ]];
+			if [ -d "${ApatchDirectoryPath}" ];
 			then
-				echo "The KSU directory exists while the Magisk is using. Please consider removing the KSU directory. "
+				echo "The Apatch directory exists while Magisk or one of its variants is using. Please consider removing the Apatch directory. "
+			fi
+			if [ ! -d "${MagiskDirectoryPath}" ];
+			then
+				echo "The Magisk directory does not exist while Magisk or one of its variants is using. "
 			fi
 		else
 			echo "Unknown: The rooting solution used is unknown. "
@@ -232,6 +258,10 @@ then
 	fi
 else
 	echo "Unbooted: The device is not working in boot mode. "
+fi
+if [ "$#" -lt 1 ];
+then
+	pauseFlag="false"
 fi
 echo ""
 
@@ -260,7 +290,7 @@ readonly webrootFilePath="${webrootName}.zip"
 
 updatedAB="${currentAB}"
 shellDigest="$(curl -sSfL -m ${curlTimeout} "${actionDigestURL}")"
-if [[ $? -eq ${EXIT_SUCCESS} && -n "${shellDigest}" ]];
+if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -n "${shellDigest}" ];
 then
 	echo "Successfully fetched the SHA-512 value of the latest \`\`${targetAction}\`\` from GitHub. "
 	if [[ -f "${targetAction}" && "$(sha512sum "${targetAction}" | cut -d " " -f1)" == "${shellDigest}" ]];
@@ -272,18 +302,18 @@ then
 		else
 			echo "The action slot seemed inconsistent with the actual one. "
 			rm -f "${actionPropFilePath}" && echo -n "${currentAB}" > "${actionPropFilePath}" && chmod 444 "${actionPropFilePath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -f "${actionPropFilePath}" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${actionPropFilePath}" ];
 			then
 				echo "Successfully synchronized the actual action slot to \"${actionPropFilePath}\". "
 			else
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to synchronize the actual action slot to \"${actionPropFilePath}\". "
 			fi
 		fi
 	else
 		echo "The target action \`\`${targetAction}\`\` is out-of-date and needs to be updated. "
 		shellContent="$(curl -sSfL -m ${curlTimeout} "${actionContentURL}")"
-		if [[ $? -eq ${EXIT_SUCCESS} && -n "${shellContent}" ]];
+		if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -n "${shellContent}" ];
 		then
 			echo "Successfully fetched the latest \`\`${targetAction}\`\` from GitHub. "
 			if [[ "$(echo "${shellContent}" | sha512sum | cut -d " " -f1)" == "${shellDigest}" ]];
@@ -302,33 +332,33 @@ then
 						then
 							echo "Successfully swapped the action slot to ${targetAB} in \"${actionPropFilePath}\". "
 						else
-							exitCode=$((exitCode | 2))
+							exitStatus=$((exitStatus | 2))
 							echo "Failed to swap the action slot to ${targetAB} in \"${actionPropFilePath}\". "
 						fi
 					else
-						exitCode=$((exitCode | 2))
+						exitStatus=$((exitStatus | 2))
 						echo "Failed to update \`\`${targetAction}\`\`. "
 					fi
 				else
-					exitCode=$((exitCode | 2))
+					exitStatus=$((exitStatus | 2))
 					echo "The latest \`\`${targetAction}\`\` failed to pass the local shell syntax check (sh). "
 				fi
 			else
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to verify the latest \`\`${targetAction}\`\`. "
 			fi
 		else
-			exitCode=$((exitCode | 2))
+			exitStatus=$((exitStatus | 2))
 			echo "Failed to fetch the latest \`\`${targetAction}\`\` from GitHub. "
 		fi
 		unset shellContent
 	fi
 else
-	exitCode=$((exitCode | 2))
+	exitStatus=$((exitStatus | 2))
 	echo "Failed to fetch the SHA-512 value of the latest \`\`${targetAction}\`\` from GitHub. "
 fi
 cppBinaryDigest="$(curl -sSfL -m ${curlTimeout} "${cppBinaryDigestURL}")"
-if [[ $? -eq ${EXIT_SUCCESS} && -n "${cppBinaryDigest}" ]];
+if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -n "${cppBinaryDigest}" ];
 then
 	echo "Successfully fetched the SHA-512 value of the latest \`\`${cppBinaryFilePath}\`\` from GitHub. "
 	if [[ -f "${cppBinaryFilePath}" && "$(sha512sum "${cppBinaryFilePath}" | cut -d " " -f1)" == "${cppBinaryDigest}" ]];
@@ -337,30 +367,30 @@ then
 	else
 		echo "The current generator is out-of-date and needs to be updated. "
 		abortFlag=${EXIT_SUCCESS}
-		if [[ -f "${cppBinaryFilePath}" ]];
+		if [ -f "${cppBinaryFilePath}" ];
 		then
 			rm -f "${cppBinaryFilePath}.bak" && mv "${cppBinaryFilePath}" "${cppBinaryFilePath}.bak"
-			if [[ $? -eq ${EXIT_SUCCESS} && -f "${cppBinaryFilePath}.bak" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${cppBinaryFilePath}.bak" ];
 			then
 				echo "Successfully backed up \"${cppBinaryFilePath}\" by renaming it to \"${cppBinaryFilePath}.bak\". "
 			else
 				abortFlag=${EXIT_FAILURE}
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to back up \"${cppBinaryFilePath}\" by renaming it to \"${cppBinaryFilePath}.bak\". "
 			fi
 		else
 			echo "Skipped backing up the old generator \"${cppBinaryFilePath}\" due to its absence. "
 			mkdir -p "${cppBinaryDirectoryPath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -d "${cppBinaryDirectoryPath}" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${cppBinaryDirectoryPath}" ];
 			then
 				echo "Successfully prepared the directory \"${cppBinaryDirectoryPath}\". "
 			else
 				abortFlag=${EXIT_FAILURE}
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to prepare the directory \"${cppBinaryDirectoryPath}\". "
 			fi
 		fi
-		if [[ ${EXIT_SUCCESS} -eq ${abortFlag} ]];
+		if [ "${EXIT_SUCCESS}" -eq "${abortFlag}" ];
 		then
 			echo "Trying to download the latest generator within ${downloadTimeout} seconds. "
 			COLUMNS=${progressBarWidth} curl -fL --progress-bar --connect-timeout ${curlTimeout} -m ${downloadTimeout} "${cppBinaryURL}" -o "${cppBinaryFilePath}"
@@ -380,12 +410,12 @@ then
 					echo "The backup file \"${cppBinaryFilePath}.bak\" to be removed did not exist. "
 				fi
 			else
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to update or verify the generator. "
-				if [[ -f "${cppBinaryFilePath}.bak" ]];
+				if [ -f "${cppBinaryFilePath}.bak" ];
 				then
 					rm -f "${cppBinaryFilePath}" && mv "${cppBinaryFilePath}.bak" "${cppBinaryFilePath}"
-					if [[ $? -eq ${EXIT_SUCCESS} && -f "${cppBinaryFilePath}" ]];
+					if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${cppBinaryFilePath}" ];
 					then
 						echo "Successfully restored \"${cppBinaryFilePath}.bak\" to \"${cppBinaryFilePath}\". "
 					else
@@ -398,11 +428,11 @@ then
 		fi
 	fi
 else
-	exitCode=$((exitCode | 2))
+	exitStatus=$((exitStatus | 2))
 	echo "Failed to fetch the SHA-512 value of the latest \`\`${cppBinaryFileName}\`\` from GitHub. "
 fi
 webrootDigest="$(curl -sSfL -m ${curlTimeout} "${webrootDigestUrl}")"
-if [[ $? -eq ${EXIT_SUCCESS} && -n "${webrootDigest}" ]];
+if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -n "${webrootDigest}" ];
 then
 	echo "Successfully fetched the SHA-512 value of the latest ZIP file of the web UI. "
 	if [[ -d "${webrootDirectoryPath}" && "$(find "${webrootDirectoryPath}" -type f ! -name "*.sha512" ! -name "*.prop" -exec sha512sum {} \; | sort)" == "${webrootDigest}" ]];
@@ -414,32 +444,32 @@ then
 		if [[ -d "${webrootDirectoryPath}" ]];
 		then
 			rm -rf "${webrootDirectoryPath}.bak" && mv -fT "${webrootDirectoryPath}" "${webrootDirectoryPath}.bak"
-			if [[ $? -eq ${EXIT_SUCCESS} && -d "${webrootDirectoryPath}.bak" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${webrootDirectoryPath}.bak" ];
 			then
 				echo "Successfully backed up \"${webrootDirectoryPath}\" by renaming it to \"${webrootDirectoryPath}.bak\". "
 			else
 				abortFlag=${EXIT_FAILURE}
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to back up \"${webrootDirectoryPath}\" by renaming it to \"${webrootDirectoryPath}.bak\". "
 			fi
 		else
 			echo "Skipped backing up the old web UI directory \"${webrootDirectoryPath}\" due to its absence. "
 		fi
-		if [[ ${EXIT_SUCCESS} -eq ${abortFlag} ]];
+		if [ "${EXIT_SUCCESS}" -eq "${abortFlag}" ];
 		then
 			echo "Trying to download the latest web UI within ${downloadTimeout} seconds. "
 			curl -fL --progress-bar --connect-timeout ${curlTimeout} -m ${downloadTimeout} "${webrootUrl}" -o "${webrootFilePath}" && unzip "${webrootFilePath}" -d "${webrootDirectoryPath}" && rm -f "${webrootFilePath}"
 			if [[ $? -eq ${EXIT_SUCCESS} && -d "${webrootDirectoryPath}" && "$(find "${webrootDirectoryPath}" -type f ! -name "*.sha512" ! -name "*.prop" -exec sha512sum {} \; | sort)" == "${webrootDigest}" ]];
 			then
 				echo "Successfully updated and verified the web UI. "
-				if [[ -d "${webrootDirectoryPath}.bak" ]];
+				if [ -d "${webrootDirectoryPath}.bak" ];
 				then
 					rm -f "${actionPropFilePath}" && echo -n "${updatedAB}" > "${actionPropFilePath}" && chmod 444 "${actionPropFilePath}"
-					if [[ $? -eq ${EXIT_SUCCESS} ]];
+					if [ "$?" -eq "${EXIT_SUCCESS}" ];
 					then
 						echo "Successfully restored the action slot \"${updatedAB}\". "
 						rm -rf "${webrootDirectoryPath}.bak"
-						if [[ $? -eq ${EXIT_SUCCESS} && ! -e "${webrootDirectoryPath}.bak" ]];
+						if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ ! -e "${webrootDirectoryPath}.bak" ];
 						then
 							echo "Successfully removed \"${webrootDirectoryPath}.bak\". "
 						else
@@ -452,12 +482,12 @@ then
 					echo "The backup directory \"${webrootDirectoryPath}.bak\" to be removed did not exist. "
 				fi
 			else
-				exitCode=$((exitCode | 2))
+				exitStatus=$((exitStatus | 2))
 				echo "Failed to update or verify the web UI. "
-				if [[ -d "${webrootDirectoryPath}.bak" ]];
+				if [ -d "${webrootDirectoryPath}.bak" ];
 				then
 					rm -rf "${webrootDirectoryPath}" && mv -fT "${webrootDirectoryPath}.bak" "${webrootDirectoryPath}"
-					if [[ $? -eq ${EXIT_SUCCESS} && -d "${webrootDirectoryPath}" ]];
+					if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${webrootDirectoryPath}" ];
 					then
 						echo "Successfully restored \"${webrootDirectoryPath}.bak\" to \"${webrootDirectoryPath}\". "
 					else
@@ -470,36 +500,35 @@ then
 		fi
 	fi
 else
-	exitCode=$((exitCode | 2))
+	exitStatus=$((exitStatus | 2))
 	echo "Failed to fetch the SHA-512 value of the latest ZIP file of the web UI. "
 fi
 echo ""
 
 # Zygisk Traces (0b00X00) #
 echo "# Zygisk Traces (0b00X00) #"
-readonly magiskModuleFolder="${adbDirectory}/modules"
 readonly zygiskSolutionModuleId="zygisksu"
 readonly shamikoModuleId="zygisk_shamiko"
-readonly shamikoConfigurationDirectoryPath="${adbDirectory}/shamiko"
+readonly shamikoConfigurationDirectoryPath="${AdbDirectoryPath}/shamiko"
 readonly shamikoWhitelistConfigurationFileName="whitelist"
 readonly shamikoWhitelistConfigurationFilePath="${shamikoConfigurationDirectoryPath}/${shamikoWhitelistConfigurationFileName}"
 readonly zygiskAssistantModuleId="zygisk-assistant"
 readonly noHelloModuleId="zygisk_nohello"
-readonly noHelloConfigurationDirectoryPath="${adbDirectory}/nohello"
+readonly noHelloConfigurationDirectoryPath="${AdbDirectoryPath}/nohello"
 readonly noHelloWhitelistConfigurationFileName="whitelist"
 readonly noHelloWhitelistConfigurationFilePath="${noHelloConfigurationDirectoryPath}/${noHelloWhitelistConfigurationFileName}"
-readonly zygiskNextConfigurationDirectoryPath="${adbDirectory}/zygisksu"
+readonly zygiskNextConfigurationDirectoryPath="${AdbDirectoryPath}/zygisksu"
 readonly zygiskNextDenylistPolicyConfigurationFileName="denylist_policy"
 readonly zygiskNextDenylistPolicyConfigurationFilePath="${zygiskNextConfigurationDirectoryPath}/${zygiskNextDenylistPolicyConfigurationFileName}"
 readonly zygiskNextDenylistEnforceConfigurationFileName="denylist_enforce"
 readonly zygiskNextDenylistEnforceConfigurationFilePath="${zygiskNextConfigurationDirectoryPath}/${zygiskNextDenylistEnforceConfigurationFileName}"
-readonly rezygiskConfigurationDirectoryPath="${adbDirectory}/rezygisk"
-readonly neozygiskConfigurationDirectoryPath="${adbDirectory}/neozygisk"
-readonly builtInZygiskFilePath="${adbDirectory}/magisk/zygisk"
+readonly rezygiskConfigurationDirectoryPath="${AdbDirectoryPath}/rezygisk"
+readonly neozygiskConfigurationDirectoryPath="${AdbDirectoryPath}/neozygisk"
+readonly builtInZygiskFilePath="${AdbDirectoryPath}/magisk/zygisk"
 
 function isModuleInstalled
 {
-	moduleInstallationDirectoryPath="${magiskModuleFolder}/$1"
+	moduleInstallationDirectoryPath="${AdbDirectoryPath}/modules/$1"
 	if [[ -d "${moduleInstallationDirectoryPath}" ]];
 	then
 		modulePropFileName="module.prop"
@@ -525,7 +554,7 @@ fi
 if [[ "${ZYGISK_ENABLED}" == "1" || "${znctlStatus}" == "1" ]];
 then
 	zygiskSolutionModuleName="$(isModuleInstalled "${zygiskSolutionModuleId}")"
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
 		echo "The Zygisk solution was implemented by ${zygiskSolutionModuleName}. "
 		toBeWritten="2"
@@ -541,20 +570,20 @@ then
 				echo "Please kindly acknowledge that the Shamiko module does not work with Magisk Delta. Please consider switching to Magisk Alpha or removing the Shamiko module. "
 			fi
 			mkdir -p "${shamikoConfigurationDirectoryPath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -d "${shamikoConfigurationDirectoryPath}" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${shamikoConfigurationDirectoryPath}" ];
 			then
 				echo "Successfully prepared the Shamiko configuration directory \"${shamikoConfigurationDirectoryPath}\". "
-				if [[ -f "${shamikoWhitelistConfigurationFilePath}" ]];
+				if [ -f "${shamikoWhitelistConfigurationFilePath}" ];
 				then
 					echo "The Shamiko whitelist configuration file \"${shamikoWhitelistConfigurationFilePath}\" already existed. "
 				else
 					echo "The Shamiko whitelist configuration file \"${shamikoWhitelistConfigurationFilePath}\" did not exist. "
 					touch "${shamikoWhitelistConfigurationFilePath}"
-					if [[ $? -eq ${EXIT_SUCCESS} && -f "${shamikoWhitelistConfigurationFilePath}" ]];
+					if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${shamikoWhitelistConfigurationFilePath}" ];
 					then
 						echo "Successfully created the Shamiko whitelist configuration file \"${shamikoWhitelistConfigurationFilePath}\". "
 					else
-						exitCode=$((exitCode | 4))
+						exitStatus=$((exitStatus | 4))
 						echo "Failed to create the Shamiko whitelist configuration file \"${shamikoWhitelistConfigurationFilePath}\". "
 					fi
 				fi
@@ -603,11 +632,11 @@ then
 				else
 					echo "The NoHello whitelist configuration file \"${noHelloWhitelistConfigurationFilePath}\" did not exist. "
 					touch "${noHelloWhitelistConfigurationFilePath}"
-					if [[ $? -eq ${EXIT_SUCCESS} && -f "${noHelloWhitelistConfigurationFilePath}" ]];
+					if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${noHelloWhitelistConfigurationFilePath}" ];
 					then
 						echo "Successfully created the NoHello whitelist configuration file \"${noHelloWhitelistConfigurationFilePath}\". "
 					else
-						exitCode=$((exitCode | 4))
+						exitStatus=$((exitStatus | 4))
 						echo "Failed to create the NoHello whitelist configuration file \"${noHelloWhitelistConfigurationFilePath}\". "
 					fi
 				fi
@@ -620,7 +649,7 @@ then
 		if [[ "Zygisk Next" == "${zygiskSolutionModuleName}" ]];
 		then
 			mkdir -p "${zygiskNextConfigurationDirectoryPath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -d "${zygiskNextConfigurationDirectoryPath}" ]];
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${zygiskNextConfigurationDirectoryPath}" ];
 			then
 				echo "Successfully prepared the Zygisk Next configuration directory \"${zygiskNextConfigurationDirectoryPath}\". "
 				if [[ -f "${zygiskNextDenylistPolicyConfigurationFilePath}" && "1" == "$(cat "${zygiskNextDenylistPolicyConfigurationFilePath}")" ]];
@@ -633,7 +662,7 @@ then
 					then
 						echo "Successfully wrote \"1\" to the Zygisk Next denylist policy configuration file \"${zygiskNextDenylistPolicyConfigurationFilePath}\". "
 					else
-						exitCode=$((exitCode | 4))
+						exitStatus=$((exitStatus | 4))
 						echo "Failed to write \"1\" to the Zygisk Next denylist policy configuration file \"${zygiskNextDenylistPolicyConfigurationFilePath}\". "
 					fi
 				fi
@@ -647,38 +676,38 @@ then
 					then
 						echo "Successfully wrote \"${toBeWritten}\" to the Zygisk Next denylist enforce configuration file \"${zygiskNextDenylistEnforceConfigurationFilePath}\". "
 					else
-						exitCode=$((exitCode | 4))
+						exitStatus=$((exitStatus | 4))
 						echo "Failed to write \"${toBeWritten}\" to the Zygisk Next denylist enforce configuration file \"${zygiskNextDenylistEnforceConfigurationFilePath}\". "
 					fi
 				fi
 			else
 				echo "Failed to prepare the Zygisk Next configuration directory \"${zygiskNextConfigurationDirectoryPath}\". "
 			fi
-			if [[ -d "${rezygiskConfigurationDirectoryPath}" ]];
+			if [ -d "${rezygiskConfigurationDirectoryPath}" ];
 			then
 				echo "The ReZygisk configuration directory exists while the Zygisk Next is using. Please consider removing the ReZygisk configuration directory. "
 			fi
-			if [[ -d "${neozygiskConfigurationDirectoryPath}" ]];
+			if [ -d "${neozygiskConfigurationDirectoryPath}" ];
 			then
 				echo "The NeoZygisk configuration directory exists while the Zygisk Next is using. Please consider removing the NeoZygisk configuration directory. "
 			fi
 		elif [[ "ReZygisk" == "${zygiskSolutionModuleName}" ]];
 		then
-			if [[ -d "${zygiskNextConfigurationDirectoryPath}" ]];
+			if [ -d "${zygiskNextConfigurationDirectoryPath}" ];
 			then
 				echo "The Zygisk Next configuration directory exists while the ReZygisk is using. Please consider removing the Zygisk Next configuration directory. "
 			fi
-			if [[ -d "${neozygiskConfigurationDirectoryPath}" ]];
+			if [ -d "${neozygiskConfigurationDirectoryPath}" ];
 			then
 				echo "The NeoZygisk configuration directory exists while the ReZygisk is using. Please consider removing the NeoZygisk configuration directory. "
 			fi
 		elif [[ "NeoZygisk" == "${zygiskSolutionModuleName}" ]];
 		then
-			if [[ -d "${zygiskNextConfigurationDirectoryPath}" ]];
+			if [ -d "${zygiskNextConfigurationDirectoryPath}" ];
 			then
 				echo "The Zygisk Next configuration directory exists while the NeoZygisk is using. Please consider removing the Zygisk Next configuration directory. "
 			fi
-			if [[ -d "${rezygiskConfigurationDirectoryPath}" ]];
+			if [ -d "${rezygiskConfigurationDirectoryPath}" ];
 			then
 				echo "The ReZygisk configuration directory exists while the NeoZygisk is using. Please consider removing the ReZygisk configuration directory. "
 			fi
@@ -696,7 +725,7 @@ then
 				echo "The NoHello module does not work with NeoZygisk. Please consider either switching to ReZygisk or removing this module. "
 			fi
 		fi
-	elif [[ -f "${builtInZygiskFilePath}" ]]
+	elif [ -f "${builtInZygiskFilePath}" ];
 	then
 		echo "The Zygisk solution was implemented by Magisk built-in Zygisk. "
 	else
@@ -709,17 +738,17 @@ echo ""
 
 # Generation (0b0X000) #
 echo "# Generation (0b0X000) #"
-if [[ -n "${EXTERNAL_STORAGE}" ]];
+if [ -n "${EXTERNAL_STORAGE}" ];
 then
 	readonly generationOutputDirectoryPath="${EXTERNAL_STORAGE}/Download/.${moduleName}"
 else
 	readonly generationOutputDirectoryPath="/sdcard/Download/.${moduleName}"
 fi
-readonly TrickyStoreConfigurationDirectoryPath="${adbDirectory}/tricky_store"
+readonly TrickyStoreConfigurationDirectoryPath="${AdbDirectoryPath}/tricky_store"
 readonly TrickyStoreTargetFileName="target.txt"
 readonly TrickyStoreTargetFilePath="${TrickyStoreConfigurationDirectoryPath}/${TrickyStoreTargetFileName}"
-readonly TEESimulatorConfigurationFilePath="${adbDirectory}/teesim/config.json"
-readonly OhMyKeymintInjectorFilePath="${adbDirectory}/omk/omkdata/injector.toml"
+readonly TEESimulatorConfigurationFilePath="${AdbDirectoryPath}/teesim/config.json"
+readonly OhMyKeymintInjectorFilePath="${AdbDirectoryPath}/omk/omkdata/injector.toml"
 readonly databaseFileName="database.json"
 readonly databaseFilePath="${webrootDirectoryPath}/${databaseFileName}"
 readonly hmaV92WhitelistConfigurationFileName=".hmaV92WhitelistConfiguration.json"
@@ -749,15 +778,15 @@ gapTime=0
 function generate
 {
 	set -- -i "${databaseFilePath}" -l "Info" -oa92w "${hmaV92WhitelistConfigurationFilePath}" -oa92b "${hmaV92BlacklistConfigurationFilePath}" -oa93w "${hmaV93WhitelistConfigurationFilePath}" -oa93b "${hmaV93BlacklistConfigurationFilePath}" -os93w "${hmaossV93WhitelistConfigurationFilePath}" -os93b "${hmaossV93BlacklistConfigurationFilePath}" -op "${pathTesterFilePath}"
-	if [[ "true" = "${tFlag}" ]];
+	if [[ "true" == "${tFlag}" ]];
 	then
 		set -- "$@" -ot "${TrickyStoreTargetFilePath}"
 	fi
-	if [[ "true" = "${cFlag}" ]];
+	if [[ "true" == "${cFlag}" ]];
 	then
 		set -- "$@" -ic "${TEESimulatorConfigurationFilePath}" -oc "${TEESimulatorConfigurationFilePath}"
 	fi
-	if [[ "true" = "${iFlag}" ]];
+	if [[ "true" == "${iFlag}" ]];
 	then
 		set -- "$@" -ii "${OhMyKeymintInjectorFilePath}" -oi "${OhMyKeymintInjectorFilePath}"
 	fi
@@ -794,7 +823,7 @@ function getTheKeyPressed
 	rm -f "${namedPipeFilePath}"
 	# pressCode=$? #
 	
-	if [[ ${EXIT_SUCCESS} == ${pressCode} ]];
+	if [ "${EXIT_SUCCESS}" -eq "${pressCode}" ];
 	then
 		if [[ "${pressString}" == *KEY_VOLUMEUP* ]];
 		then
@@ -825,32 +854,32 @@ function getTheKeyPressed
 
 function computeTimeDelta
 {
-	local endTimeString endTimeInteger endTimeDecimal startTimeString startTimeInteger startTimeDecimal returnCode lowerIntegerBorrowFlag timeDeltaDecimal endTimeIntegerLength endTimeIntegerLowerDigits endTimeIntegerHigherDigits startTimeIntegerLength startTimeIntegerLowerDigits startTimeIntegerHigherDigits higherIntegerBorrowFlag timeDeltaIntegerLowerDigits timeDeltaIntegerHigherDigits timeDeltaInteger
+	local endTimeString endTimeInteger endTimeDecimal startTimeString startTimeInteger startTimeDecimal returnStatus lowerIntegerBorrowFlag timeDeltaDecimal endTimeIntegerLength endTimeIntegerLowerDigits endTimeIntegerHigherDigits startTimeIntegerLength startTimeIntegerLowerDigits startTimeIntegerHigherDigits higherIntegerBorrowFlag timeDeltaIntegerLowerDigits timeDeltaIntegerHigherDigits timeDeltaInteger
 	endTimeString="$1"
 	endTimeInteger="$(echo "${endTimeString%%.*}" | sed 's/^0*//')"
-	if [[ -z "${endTimeInteger}" ]];
+	if [ -z "${endTimeInteger}" ];
 	then
 		endTimeInteger=0
 	fi
 	endTimeDecimal="$(echo "${endTimeString}" | sed -n -E 's/^[^.]*\.([0-9]{1,9}).*/\1/p')"
-	[[ -z "${endTimeDecimal}" ]] && endTimeDecimal=0
+	[ -z "${endTimeDecimal}" ] && endTimeDecimal=0
 	startTimeString="$2"
 	startTimeInteger="$(echo "${startTimeString%%.*}" | sed 's/^0*//')"
-	if [[ -z "${startTimeInteger}" ]];
+	if [ -z "${startTimeInteger}" ];
 	then
 		startTimeInteger=0
 	fi
 	startTimeDecimal="$(echo "${startTimeString}" | sed -n -E 's/^[^.]*\.([0-9]{1,9}).*/\1/p')"
 	[[ -z "${startTimeDecimal}" ]] && startTimeDecimal=0
-	returnCode=0
+	returnStatus=0
 	lowerIntegerBorrowFlag="false"
 	if echo "${startTimeDecimal}" | grep -qE '^[0-9]{1,9}$' && echo "${endTimeDecimal}" | grep -qE '^[0-9]{1,9}$';
 	then
 		endTimeDecimal=$(printf "%-9s" "${endTimeDecimal}" | tr ' ' '0' | sed 's/^0*//')
-		[[ -z "${endTimeDecimal}" ]] && endTimeDecimal=0
+		[ -z "${endTimeDecimal}" ] && endTimeDecimal=0
 		startTimeDecimal="$(printf "%-9s" "${startTimeDecimal}" | tr ' ' '0' | sed 's/^0*//')"
-		[[ -z "${startTimeDecimal}" ]] && startTimeDecimal=0
-		if [[ ${endTimeDecimal} -ge ${startTimeDecimal} ]];
+		[ -z "${startTimeDecimal}" ] && startTimeDecimal=0
+		if [ "${endTimeDecimal}" -ge "${startTimeDecimal}" ];
 		then
 			timeDeltaDecimal=$((${endTimeDecimal} - ${startTimeDecimal}))
 		else
@@ -859,38 +888,38 @@ function computeTimeDelta
 		fi
 	else
 		timeDeltaDecimal=0
-		returnCode=$((returnCode | 1))
+		returnStatus=$((returnStatus | 1))
 	fi
 	if echo "${startTimeInteger}" | grep -qE '^([1-9][0-9]*|0)$' && echo "${endTimeInteger}" | grep -qE '^([1-9][0-9]*|0)$';
 	then
 		endTimeIntegerLength=$(echo -n "${endTimeInteger}" | wc -c)
-		if [[ ${endTimeIntegerLength} -ge 19 ]];
+		if [ "${endTimeIntegerLength}" -ge 19 ];
 		then
-			returnCode=$((returnCode | 4))
+			returnStatus=$((returnStatus | 4))
 			echo 0
-			return ${returnCode}
-		elif [[ ${endTimeIntegerLength} -ge 10 ]];
+			return ${returnStatus}
+		elif [ "${endTimeIntegerLength}" -ge 10 ];
 		then
 			endTimeIntegerLowerDigits="$(echo -n "${endTimeInteger}" | sed 's/^.*\(.\{9\}\)$/\1/' | sed 's/^0*//')"
-			[[ -z "${endTimeIntegerLowerDigits}" ]] && endTimeIntegerLowerDigits=0
+			[ -z "${endTimeIntegerLowerDigits}" ] && endTimeIntegerLowerDigits=0
 			endTimeIntegerHigherDigits="$(echo -n "${endTimeInteger}" | sed 's/.\{9\}$//')"
-			[[ -z "${endTimeIntegerHigherDigits}" ]] && endTimeIntegerHigherDigits=0
+			[ -z "${endTimeIntegerHigherDigits}" ] && endTimeIntegerHigherDigits=0
 		else
 			endTimeIntegerLowerDigits="${endTimeInteger}"
 			endTimeIntegerHigherDigits=0
 		fi
 		startTimeIntegerLength=$(echo -n "${startTimeInteger}" | wc -c)
-		if [[ ${startTimeIntegerLength} -ge 19 ]];
+		if [ "${startTimeIntegerLength}" -ge 19 ];
 		then
-			returnCode=$((returnCode | 4))
+			returnStatus=$((returnStatus | 4))
 			echo 0
-			return ${returnCode}
-		elif [[ ${startTimeIntegerLength} -ge 10 ]];
+			return ${returnStatus}
+		elif [ "${startTimeIntegerLength}" -ge 10 ];
 		then
 			startTimeIntegerLowerDigits="$(echo -n "${startTimeInteger}" | sed 's/^.*\(.\{9\}\)$/\1/' | sed 's/^0*//')"
-			[[ -z "${startTimeIntegerLowerDigits}" ]] && startTimeIntegerLowerDigits=0
+			[ -z "${startTimeIntegerLowerDigits}" ] && startTimeIntegerLowerDigits=0
 			startTimeIntegerHigherDigits="$(echo -n "${startTimeInteger}" | sed 's/.\{9\}$//')"
-			[[ -z "${startTimeIntegerHigherDigits}" ]] && startTimeIntegerHigherDigits=0
+			[ -z "${startTimeIntegerHigherDigits}" ] && startTimeIntegerHigherDigits=0
 		else
 			startTimeIntegerLowerDigits="${startTimeInteger}"
 			startTimeIntegerHigherDigits=0
@@ -898,7 +927,7 @@ function computeTimeDelta
 		higherIntegerBorrowFlag="false"
 		if [[ "true" == "${lowerIntegerBorrowFlag}" ]];
 		then
-			if [[ ${endTimeIntegerLowerDigits} -ge $((${startTimeIntegerLowerDigits} + 1)) ]];
+			if [ "${endTimeIntegerLowerDigits}" -ge "$((startTimeIntegerLowerDigits + 1))" ];
 			then
 				timeDeltaIntegerLowerDigits=$((${endTimeIntegerLowerDigits} - ${startTimeIntegerLowerDigits} - 1))
 			else
@@ -906,7 +935,7 @@ function computeTimeDelta
 				timeDeltaIntegerLowerDigits=$((1000000000 + ${endTimeIntegerLowerDigits} - ${startTimeIntegerLowerDigits} - 1))
 			fi
 		else
-			if [[ ${endTimeIntegerLowerDigits} -ge ${startTimeIntegerLowerDigits} ]];
+			if [ "${endTimeIntegerLowerDigits}" -ge "${startTimeIntegerLowerDigits}" ];
 			then
 				timeDeltaIntegerLowerDigits=$((${endTimeIntegerLowerDigits} - ${startTimeIntegerLowerDigits}))
 			else
@@ -920,48 +949,48 @@ function computeTimeDelta
 		else
 			timeDeltaIntegerHigherDigits=$((${endTimeIntegerHigherDigits} - ${startTimeIntegerHigherDigits}))
 		fi
-		if [[ ${timeDeltaIntegerHigherDigits} -lt 0 ]];
+		if [ "${timeDeltaIntegerHigherDigits}" -lt 0 ];
 		then
-			returnCode=$((returnCode | 8))
+			returnStatus=$((returnStatus | 8))
 			echo 0
-			return ${returnCode}
+			return ${returnStatus}
 		fi
 		timeDeltaInteger=${timeDeltaIntegerHigherDigits}$(printf "%09d" ${timeDeltaIntegerLowerDigits})
 		timeDeltaInteger=$(echo "$timeDeltaInteger" | sed 's/^0*//')
-		[[ -z "$timeDeltaInteger" ]] && timeDeltaInteger=0
+		[ -z "${timeDeltaInteger}" ] && timeDeltaInteger=0
 	else
-		returnCode=$((returnCode | 2))
+		returnStatus=$((returnStatus | 2))
 		echo 0
-		return ${returnCode}
+		return ${returnStatus}
 	fi
-	if [[ ${timeDeltaDecimal} -eq 0 ]];
+	if [ "${timeDeltaDecimal}" -eq 0 ];
 	then
 		echo ${timeDeltaInteger}
 	else
 		echo ${timeDeltaInteger}.$(printf "%09d" ${timeDeltaDecimal})
 	fi
-	return ${returnCode}
+	return ${returnStatus}
 }
 
-if [[ -d "${TrickyStoreConfigurationDirectoryPath}" ]];
+if [ -d "${TrickyStoreConfigurationDirectoryPath}" ];
 then
 	tFlag="true"
 else
 	tFlag="false"
 fi
-if [[ -f "${TEESimulatorConfigurationFilePath}" ]];
+if [ -f "${TEESimulatorConfigurationFilePath}" ];
 then
 	cFlag="true"
 else
 	cFlag="false"
 fi
-if [[ -f "${OhMyKeymintInjectorFilePath}" ]];
+if [ -f "${OhMyKeymintInjectorFilePath}" ];
 then
 	iFlag="true"
 else
 	iFlag="false"
 fi
-if [[ $((exitCode & 2)) -ne ${EXIT_SUCCESS} ]];
+if [ "$((exitStatus & 2))" -ne "${EXIT_SUCCESS}" ];
 then
 	echo "The updating of the \`\`${cppBinaryFilePath}\`\` or the \`\`${databaseFilePath}\`\` might fail. This will use the cached database to generate the structured data formats. "
 fi
@@ -969,55 +998,55 @@ if chmod 544 "${cppBinaryFilePath}";
 then
 	echo "Successfully made \"${cppBinaryFilePath}\" temporarily executable. "
 	generate
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
-		if [[ -f "${hmaV92WhitelistConfigurationFilePath}" ]];
+		if [ -f "${hmaV92WhitelistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA v92 whitelist configuration JSON file \"${hmaV92WhitelistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA v92 whitelist configuration JSON file \"${hmaV92WhitelistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${hmaV92BlacklistConfigurationFilePath}" ]];
+		if [ -f "${hmaV92BlacklistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA v92 blacklist configuration JSON file \"${hmaV92BlacklistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA v92 blacklist configuration JSON file \"${hmaV92BlacklistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${hmaV93WhitelistConfigurationFilePath}" ]];
+		if [ -f "${hmaV93WhitelistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA v93 whitelist configuration JSON file \"${hmaV93WhitelistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA v93 whitelist configuration JSON file \"${hmaV93WhitelistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${hmaV93BlacklistConfigurationFilePath}" ]];
+		if [ -f "${hmaV93BlacklistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA v93 blacklist configuration JSON file \"${hmaV93BlacklistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA v93 blacklist configuration JSON file \"${hmaV93BlacklistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${hmaossV93WhitelistConfigurationFilePath}" ]];
+		if [ -f "${hmaossV93WhitelistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA-OSS v93 whitelist configuration JSON file \"${hmaossV93WhitelistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA-OSS v93 whitelist configuration JSON file \"${hmaossV93WhitelistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${hmaossV93BlacklistConfigurationFilePath}" ]];
+		if [ -f "${hmaossV93BlacklistConfigurationFilePath}" ];
 		then
 			echo "Successfully generated the HMA-OSS v93 blacklist configuration JSON file \"${hmaossV93BlacklistConfigurationFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA-OSS v93 blacklist configuration JSON file \"${hmaossV93BlacklistConfigurationFilePath}\". "
 		fi
-		if [[ -f "${pathTesterFilePath}" ]];
+		if [ -f "${pathTesterFilePath}" ];
 		then
 			echo "Successfully generated the path tester shell script file \"${pathTesterFilePath}\". "
 		else
-			exitCode=$((exitCode | 8))
+			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the path tester shell script file \"${pathTesterFilePath}\". "
 		fi
 		if [[ "true" == "${tFlag}" ]];
@@ -1026,7 +1055,7 @@ then
 			then
 				echo "Successfully generated the Tricky Store target text file \"${TrickyStoreTargetFilePath}\"."
 			else
-				exitCode=$((exitCode | 8))
+				exitStatus=$((exitStatus | 8))
 				echo "Failed to generate the Tricky Store target text file \"${TrickyStoreTargetFilePath}\"."
 			fi
 		fi
@@ -1036,7 +1065,7 @@ then
 			then
 				echo "Successfully updated the TEESimulator configuration JSON file \"${TEESimulatorConfigurationFilePath}\"."
 			else
-				exitCode=$((exitCode | 8))
+				exitStatus=$((exitStatus | 8))
 				echo "Failed to update the TEESimulator configuration JSON file \"${TEESimulatorConfigurationFilePath}\"."
 			fi
 		fi
@@ -1046,12 +1075,12 @@ then
 			then
 				echo "Successfully updated the OhMyKeymint injector TOML file \"${OhMyKeymintInjectorFilePath}\"."
 			else
-				exitCode=$((exitCode | 8))
+				exitStatus=$((exitStatus | 8))
 				echo "Failed to update the OhMyKeymint injector TOML file \"${OhMyKeymintInjectorFilePath}\"."
 			fi
 		fi
 	else
-		exitCode=$((exitCode | 8))
+		exitStatus=$((exitStatus | 8))
 		echo "Failed to generate the structured data formats. "
 	fi
 	if chmod 444 "${cppBinaryFilePath}";
@@ -1061,10 +1090,10 @@ then
 		echo "Failed to set the permission of \"${cppBinaryFilePath}\" to 444. "
 	fi
 else
-	exitCode=$((exitCode | 8))
+	exitStatus=$((exitStatus | 8))
 	echo "Failed to make \"${cppBinaryFilePath}\" temporarily executable. "
 fi
-if [[ $# -ge 1 ]];
+if [ "$#" -ge 1 ];
 then
 	keyCode="$1"
 else
@@ -1075,45 +1104,45 @@ else
 	endGapTime=$(date '+%s.%N')
 	gapTime="$(computeTimeDelta "${endGapTime}" "${startGapTime}")"
 fi
-if [[ ${VK_UP} -eq ${keyCode} || ${VK_DOWN} -eq ${keyCode} ]];
+if [ "${VK_UP}" -eq "${keyCode}" ] || [ "${VK_DOWN}" -eq "${keyCode}" ];
 then
-	oldConfigurationFolderCount=0
-	removedOldConfigurationFolderCount=0
+	oldConfigurationDirectoryCount=0
+	removedOldConfigurationDirectoryCount=0
 	echo "Removing old configuration directories of HMA and its variants. "
 	for oldConfigurationDirectoryPath in $(find "${largerOldScanningScope}" -type d -a \( -name "*h_m_a_l*" -o -name "*hma*" -o -name "*hma1*" -o -name "hmal*" \))
 	do
-		if [[ -e "${oldConfigurationDirectoryPath}/config.json" && -d "${oldConfigurationDirectoryPath}/log" ]];
+		if [ -e "${oldConfigurationDirectoryPath}/config.json" ] && [ -d "${oldConfigurationDirectoryPath}/log" ];
 		then
-			oldConfigurationFolderCount=$((oldConfigurationFolderCount + 1))
+			oldConfigurationDirectoryCount=$((oldConfigurationDirectoryCount + 1))
 			if rm -rf "${oldConfigurationDirectoryPath}";
 			then
-				removedOldConfigurationFolderCount=$((removedOldConfigurationFolderCount + 1))
-				echo "[${removedOldConfigurationFolderCount}/${oldConfigurationFolderCount}] Successfully removed \"${oldConfigurationDirectoryPath}\" (L). "
+				removedOldConfigurationDirectoryCount=$((removedOldConfigurationDirectoryCount + 1))
+				echo "[${removedOldConfigurationDirectoryCount}/${oldConfigurationDirectoryCount}] Successfully removed \"${oldConfigurationDirectoryPath}\" (L). "
 			else
-				echo "[${removedOldConfigurationFolderCount}/${oldConfigurationFolderCount}] Failed to remove \"${oldConfigurationDirectoryPath}\" (L). "
+				echo "[${removedOldConfigurationDirectoryCount}/${oldConfigurationDirectoryCount}] Failed to remove \"${oldConfigurationDirectoryPath}\" (L). "
 			fi
 		fi
 	done
 	for oldConfigurationDirectoryPath in $(find "${smallerOldScanningScope}" -mindepth 2 -type d -a \( -name "*h_m_a_l*" -o -name "*hma*" -o -name "*hma1*" -o -name "hmal*" \))
 	do
-		if [[ -z "$(ls -A "${oldConfigurationDirectoryPath}")" ]];
+		if [ -z "$(ls -A "${oldConfigurationDirectoryPath}")" ];
 		then
-			oldConfigurationFolderCount=$((oldConfigurationFolderCount + 1))
+			oldConfigurationDirectoryCount=$((oldConfigurationDirectoryCount + 1))
 			if rm -rf "${oldConfigurationDirectoryPath}";
 			then
-				removedOldConfigurationFolderCount=$((removedOldConfigurationFolderCount + 1))
-				echo "[${removedOldConfigurationFolderCount}/${oldConfigurationFolderCount}] Successfully removed \"${oldConfigurationDirectoryPath}\" (S). "
+				removedOldConfigurationDirectoryCount=$((removedOldConfigurationDirectoryCount + 1))
+				echo "[${removedOldConfigurationDirectoryCount}/${oldConfigurationDirectoryCount}] Successfully removed \"${oldConfigurationDirectoryPath}\" (S). "
 			else
-				echo "[${removedOldConfigurationFolderCount}/${oldConfigurationFolderCount}] Failed to remove \"${oldConfigurationDirectoryPath}\" (S). "
+				echo "[${removedOldConfigurationDirectoryCount}/${oldConfigurationDirectoryCount}] Failed to remove \"${oldConfigurationDirectoryPath}\" (S). "
 			fi
 		fi
 	done
-	if [[ ${oldConfigurationFolderCount} -ge 2 ]];
+	if [ "${oldConfigurationDirectoryCount}" -ge 2 ];
 	then
-		echo "Found ${oldConfigurationFolderCount} old configuration directories of HMA and its variants in the \"${largerOldScanningScope}\" directory, with ${removedOldConfigurationFolderCount} removed successfully. "
-	elif [[ ${oldConfigurationFolderCount} -eq 1 ]];
+		echo "Found ${oldConfigurationDirectoryCount} old configuration directories of HMA and its variants in the \"${largerOldScanningScope}\" directory, with ${removedOldConfigurationDirectoryCount} removed successfully. "
+	elif [ "${oldConfigurationDirectoryCount}" -eq 1 ];
 	then
-		echo "Found 1 old configuration directory of HMA or its variants in the \"${largerOldScanningScope}\" directory, with ${removedOldConfigurationFolderCount} removed successfully. "
+		echo "Found 1 old configuration directory of HMA or its variants in the \"${largerOldScanningScope}\" directory, with ${removedOldConfigurationDirectoryCount} removed successfully. "
 	else
 		echo "No old configuration directories of HMA or its variants were found. "
 	fi
@@ -1128,9 +1157,9 @@ readonly propertiesToBeSet="ro.boot.vbmeta.device_state:locked ro.boot.verifiedb
 readonly propertiesToExist="ro.boot.vbmeta.avb_version ro.boot.vbmeta.hash_alg ro.boot.vbmeta.size ro.boot.vbmeta.digest"
 readonly propertiesToBeDeleted="persist.sys.vold_app_data_isolation_enabled persist.zygote.app_data_isolation"
 readonly bannedSubStrings="-AICP -arter97 -blu_spark -CAF -cm- -crDroid -crdroid -CyanogenMod -Deathly -EAS- -eas- -ElementalX -Elite -franco -hadesKernel -Lineage- -lineage- -LineageOS -lineageos -mokee -MoRoKernel -Noble -Optimus -SlimRoms -Sultan -sultan"
-readonly sourceXmlFilePath="/etc/compatconfig/services-platform-compat-config.xml"
+readonly sourceXMLFilePath="/etc/compatconfig/services-platform-compat-config.xml"
 readonly replacementEntry="system"
-readonly targetXmlFilePath="${replacementEntry}${sourceXmlFilePath}"
+readonly targetXMLFilePath="${replacementEntry}${sourceXMLFilePath}"
 
 echo "The sensitive applications are being handled. "
 sensitiveApplicationCount=0
@@ -1146,14 +1175,14 @@ do
 			disabledSensitiveApplicationCount=$((disabledSensitiveApplicationCount + 1))
 			echo "- The sensitive application \"${sensitiveApplication}\" was detected, which has been disabled. "
 		else
-			exitCode=$((exitCode | 32))
+			exitStatus=$((exitStatus | 32))
 			echo "- The sensitive application \"${sensitiveApplication}\" was detected, which failed to be disabled. "
 		fi
 	fi
 done
 unset packageList
 unset sensitiveApplication 2>/dev/null || true
-if [[ ${sensitiveApplicationCount} -ge 1 ]];
+if [ "${sensitiveApplicationCount}" -ge 1 ];
 then
 	echo "Successfully disabled ${disabledSensitiveApplicationCount} / ${sensitiveApplicationCount} sensitive application(s). "
 else
@@ -1164,11 +1193,11 @@ for policyToBeDeleted in ${policiesToBeDeleted}
 do
 	policyDeletionStandardOutput="$(settings delete global "${policyToBeDeleted}" 2>&1)"
 	policyDeletionExitStatus=$?
-	if [[ ${EXIT_SUCCESS} -eq ${policyDeletionExitStatus} ]] && echo "${policyDeletionStandardOutput}" | grep -qE '^Deleted (0|[1-9][0-9]*) rows?$';
+	if [ "${EXIT_SUCCESS}" -eq "${policyDeletionExitStatus}" ] && echo "${policyDeletionStandardOutput}" | grep -qE '^Deleted (0|[1-9][0-9]*) rows?$';
 	then
 		echo "- Successfully deleted the global policy \`\`${policyToBeDeleted}\`\` with $(echo "${policyDeletionStandardOutput}" | grep -oE '(0|[1-9][0-9]*)') row(s) deleted (${policyDeletionExitStatus}). "
 	else
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to delete the global policy \`\`${policyToBeDeleted}\`\` (${policyDeletionExitStatus}). "
 	fi
 	unset policyDeletionStandardOutput
@@ -1192,7 +1221,7 @@ do
 		then
 			echo "- The value of \`\`${propertyKey}\`\` was \`\`${propertyGettingStandardOutput}\`\`, which should be and successfully be set to \`\`${propertyValue}\`\`. "
 		else
-			exitCode=$((exitCode | 32))
+			exitStatus=$((exitStatus | 32))
 			echo "- The value of \`\`${propertyKey}\`\` was \`\`${propertyGettingStandardOutput}\`\`, which should be but failed to be set to \`\`${propertyValue}\`\`. "
 		fi
 	fi
@@ -1202,24 +1231,24 @@ do
 	unset propertyGettingExitStatus
 done
 unset propertyKeyValue 2>/dev/null || true
-if [[ ${androidVersion} -ge 12 ]] && ! getprop "remote_provisioning.hostname" | grep -qE '^([0-9A-Za-z]([0-9A-Za-z-]{0,61}[0-9A-Za-z])?\.)+[A-Za-z]{2,}$';
+if [ "${androidVersion}" -ge 12 ] && ! getprop "remote_provisioning.hostname" | grep -qE '^([0-9A-Za-z]([0-9A-Za-z-]{0,61}[0-9A-Za-z])?\.)+[A-Za-z]{2,}$';
 then
 	resetprop "remote_provisioning.hostname" "remoteprovisioning.googleapis.com"
 	if [[ $? -eq ${EXIT_SUCCESS} && "$(getprop "remote_provisioning.hostname")" == "remoteprovisioning.googleapis.com" ]];
 	then
 		echo "- Successfully set \`\`remote_provisioning.hostname\`\` to \`\`remoteprovisioning.googleapis.com\`\`. "
 	else
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to set \`\`remote_provisioning.hostname\`\` to \`\`remoteprovisioning.googleapis.com\`\`. "
 	fi
 fi
 propertyToExistFlag=${EXIT_SUCCESS} # will be used to judge whether the VBMeta Fixer module should be installed
 for propertyToExist in ${propertiesToExist}
 do
-	if [[ -z "$(getprop "${propertyToExist}")" ]];
+	if [ -z "$(getprop "${propertyToExist}")" ];
 	then
 		propertyToExistFlag=${EXIT_FAILURE}
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- The property \`\`${propertyToExist}\`\` did not exist or its value was empty, which was abnormal. "
 	fi
 done
@@ -1229,7 +1258,7 @@ do
 	resetprop -d -p "${propertyToBeDeleted}"
 	if resetprop "${propertyToBeDeleted}" >/dev/null 2>&1;
 	then
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to persistently remove the isolation property \`\`${propertyToBeDeleted}\`\`. "
 	else
 		echo "- Successfully persistently removed the isolation property \`\`${propertyToBeDeleted}\`\`. "
@@ -1240,14 +1269,14 @@ do
 	resetprop -d -p "${propertyToBeDeleted}"
 	if resetprop "${propertyToBeDeleted}" >/dev/null 2>&1;
 	then
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to persistently remove the custom ROM property \`\`${propertyToBeDeleted}\`\`. "
 	else
 		echo "- Successfully persistently removed the custom ROM property \`\`${propertyToBeDeleted}\`\`. "
 	fi
 done
 unset propertyToBeDeleted 2>/dev/null || true
-if [[ ${propertyToExistFlag} -eq ${EXIT_FAILURE} ]];
+if [ "${propertyToExistFlag}" -ne "${EXIT_SUCCESS}" ];
 then
 	if [[ "true" == "${KSU}" || "true" == "${APATCH}" ]];
 	then
@@ -1260,19 +1289,19 @@ if [[ "true" == "${KSU}" ]] && command -v ksud >/dev/null 2>&1;
 then
 	echo "Configuring features via \`\`ksud\`\`. "
 	ksud feature set adb_root 0 >/dev/null 2>&1
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
 		echo "- Successfully disabled the \`\`adb_root\`\` feature. "
 	else
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to disable the \`\`adb_root\`\` feature. "
 	fi
 	ksud feature set selinux_hide 1 >/dev/null 2>&1
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
 		echo "- Successfully enabled the \`\`selinux_hide\`\` feature. "
 	else
-		exitCode=$((exitCode | 32))
+		exitStatus=$((exitStatus | 32))
 		echo "- Failed to enable the \`\`selinux_hide\`\` feature. "
 	fi
 fi
@@ -1288,7 +1317,7 @@ do
 	fi
 done
 unset bannedSubString 2>/dev/null || true
-if [[ ${bannedSubStringFoundFlag} -eq ${EXIT_SUCCESS} ]];
+if [ "${EXIT_SUCCESS}" -eq "${bannedSubStringFoundFlag}" ];
 then
 	echo "No banned substrings were found in the kernel version \"${kernelVersion}\". "
 fi
@@ -1304,42 +1333,42 @@ then
 else
 	echo "Please ask the ROM developers to build the ROM as \`\`user\`\` type. "
 fi
-if [[ -s "${sourceXmlFilePath}" ]];
+if [ -s "${sourceXMLFilePath}" ];
 then
-	if grep -qF 'enableAfterTargetSdk="0" id="143937733"' "${sourceXmlFilePath}";
+	if grep -qF 'enableAfterTargetSdk="0" id="143937733"' "${sourceXMLFilePath}";
 	then
-		echo "The current \"${sourceXmlFilePath}\" is already a replaced one. "
+		echo "The current \"${sourceXMLFilePath}\" is already a replaced one. "
 	else
-		echo "Generating replacement, the \"${sourceXmlFilePath}\" will be replaced after the device reboots. "
-		targetXmlDirectoryPath="$(dirname "${targetXmlFilePath}")"
+		echo "Generating replacement, the \"${sourceXMLFilePath}\" will be replaced after the device reboots. "
+		targetXmlDirectoryPath="$(dirname "${targetXMLFilePath}")"
 		if mkdir -p "${targetXmlDirectoryPath}";
 		then
 			echo "Successfully created the directory \"${targetXmlDirectoryPath}\". "
-			toBeWritten=$(sed -E 's/(enableAfterTargetSdk=")[0-9]+(" id="143937733")/\10\2/g' "${sourceXmlFilePath}")
-			echo -n "${toBeWritten}" > "${targetXmlFilePath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -f "${targetXmlFilePath}" ]];
+			toBeWritten=$(sed -E 's/(enableAfterTargetSdk=")[0-9]+(" id="143937733")/\10\2/g' "${sourceXMLFilePath}")
+			echo -n "${toBeWritten}" > "${targetXMLFilePath}"
+			if [[ $? -eq ${EXIT_SUCCESS} && -f "${targetXMLFilePath}" ]];
 			then
-				echo "Successfully generated \"${targetXmlFilePath}\". "
+				echo "Successfully generated \"${targetXMLFilePath}\". "
 			else
-				exitCode=$((exitCode | 32))
-				echo "Failed to generate \"${targetXmlFilePath}\". "
+				exitStatus=$((exitStatus | 32))
+				echo "Failed to generate \"${targetXMLFilePath}\". "
 			fi
 		else
-			exitCode=$((exitCode | 32))
+			exitStatus=$((exitStatus | 32))
 			echo "Failed to create the directory \"${targetXmlDirectoryPath}\". "
 		fi
 	fi
 else
-	echo "The \"${sourceXmlFilePath}\" did not exist or was found to be empty. "
+	echo "The \"${sourceXMLFilePath}\" did not exist or was found to be empty. "
 	rm -rf "${replacementEntry}" && mkdir -p "${replacementEntry}"
-	if [[ $? -eq ${EXIT_SUCCESS} && -d "${replacementEntry}" ]];
+	if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${replacementEntry}" ];
 	then
 		echo "Successfully removed replacement in this module. "
 	else
 		echo "Failed to remove replacement in this module. "
 	fi
 fi
-if [[ ${androidVersion} -ge 10 ]];
+if [ "${androidVersion}" -ge 10 ];
 then
 	settings put global show_hidden_icon_apps_enabled 0
 	if [[ $? -eq ${EXIT_SUCCESS} ]];
@@ -1358,7 +1387,7 @@ else
 	then
 		echo "SELinux was not enforcing, which has been set to enforcing. "
 	else
-		echo "SELinux is not enforcing and failed to set it to enforcing. "
+		echo "SELinux was not enforcing, but failed to set it to enforcing. "
 	fi
 fi
 echo ""
@@ -1372,24 +1401,34 @@ timeDelta="$(computeTimeDelta "${endTime}" "${startTime}")"
 timeDelta="$(computeTimeDelta "${timeDelta}" "${gapTime}")"
 mkdir -p "${generationOutputDirectoryPath}"
 set > "${variableFilePath}"
-if [[ ${EXIT_SUCCESS} -eq $((exitCode & EXIT_FAILURE)) ]];
+if [ "${EXIT_SUCCESS}" -eq "$((exitStatus & EXIT_FAILURE))" ];
 then
-	setPermissions && chmod 755 "${actionDirectoryPath}"
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
+	setPermissions && chmod 755 "${moduleDirectoryPath}"
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
 		echo "Successfully set permissions. "
 	else
-		exitCode=$((exitCode | ${EXIT_FAILURE}))
+		exitStatus=$((exitStatus | ${EXIT_FAILURE}))
 		echo "Failed to set permissions. "
 	fi
 fi
+if [[ "true" == "${pauseFlag}" ]];
+then
+	echo "Please press the [+] or [-] key to exit. "
+	keyCode=${EXIT_SUCCESS}
+	while [[ ${VK_UP} -ne ${keyCode} && ${VK_DOWN} -ne ${keyCode} ]]
+	do
+		keyMessage="$(getTheKeyPressed)"
+		keyCode=$?
+	done
+fi
 clearCaches
-if [[ $? -eq ${EXIT_SUCCESS} ]];
+if [ "$?" -eq "${EXIT_SUCCESS}" ];
 then
 	echo "Successfully cleared caches. "
 else
-	exitCode=$((exitCode | ${EXIT_FAILURE}))
+	exitStatus=$((exitStatus | ${EXIT_FAILURE}))
 	echo "Failed to clear caches. "
 fi
-echo "Finished executing the \`\`action.sh\`\` in ${timeDelta} second(s) (${exitCode}). "
-exit ${exitCode}
+echo "Finished executing the \`\`action.sh\`\` in ${timeDelta} second(s) (${exitStatus}). "
+exit ${exitStatus}

@@ -24,7 +24,7 @@ The currently supported features are as follows.
     - Enable the feature to hide desktop icons on devices running Android 10 or above. 
     - Enforce SELinux (Use ``setenforce 0`` to switch to permissive temporarily if necessary). 
 - ``post-fs-data.sh``
-  - Load all the ``*.ko`` images under ``/data/adb/loader`` when ``ksud`` or ``ksud_susfs`` is available. 
+  - Load all the ``*.ko`` images under ``/data/adb/loader`` if ``ksud`` or ``susfs_insmod`` is available during the ``post-fs-data`` stage. 
 - ``webroot``
   - Dynamically update the shell scripts
   - Dynamically update the database

@@ -360,6 +360,7 @@
 		"cn.buffcow.hypersc",
 		"cn.buffcow.hyperste",
 		"cn.coderstory.miui.water",
+		"cn.com.nameidi.wearbridge",
 		"cn.cyanc.xposed.noregionlimits",
 		"cn.dorimu.lsp.wakeuphelper",
 		"cn.dreamn.qianji_auto",
@@ -660,6 +661,9 @@
 		"com.king250.fightoppoinstaller",
 		"com.king250.sougou",
 		"com.kinginu.pixelmask",
+		"com.kizakiworks.alibimocklocation",
+		"com.kizakiworks.pixelguise",
+		"com.kizakiworks.placebolocationaccuracy",
 		"com.kooritea.fcmfix",
 		"com.laros.lsp.traffics",
 		"com.ldgz.sankuai",
@@ -1229,6 +1233,7 @@
 		"io.github.electroheavenvn.zaloxposed",
 		"io.github.enhancege",
 		"io.github.erenche.syncclipboard",
+		"io.github.ericfl1998.hypermodes",
 		"io.github.ericfl1998.watchsync",
 		"io.github.escays.lyriscope",
 		"io.github.escosis.vivothemehelper",
@@ -1251,6 +1256,7 @@
 		"io.github.fentia.unlockhassel",
 		"io.github.ferstar.wpsroottoast",
 		"io.github.fesht377.biliads",
+		"io.github.ffdvdgd.ktranslateryt",
 		"io.github.ffdvdgd.oneshade",
 		"io.github.ffdvdgd.opluskeymap",
 		"io.github.flyrenxing.marketspoof",
@@ -1526,6 +1532,7 @@
 		"io.github.re_televip.televip",
 		"io.github.realmoai.multipointguard",
 		"io.github.reova.fuckcainiao",
+		"io.github.resharp0.skipParip",
 		"io.github.rezade05.hidebusybox",
 		"io.github.rezadev05.hidebusybox",
 		"io.github.roviandev.browseroverlayfix",
@@ -1577,6 +1584,7 @@
 		"io.github.superhide.viptry",
 		"io.github.suyun95.ourplayhook",
 		"io.github.sweetpotato_digua.mbpu",
+		"io.github.syedtahseen.geohook",
 		"io.github.symonchu.impadpro",
 		"io.github.tancan1998.umusic",
 		"io.github.tancan1998.uxian",
@@ -2058,5 +2066,5 @@
 		"com.bochk.bocpay": false
 	},
 	"U": "^[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+$",
-	"V": "3.8.5.6+HKT20261202183153604989946"
+	"V": "3.8.5.6+HKT20261203005638725758848"
 }

@@ -23,24 +23,24 @@ function clearCaches
 
 function setPermissions
 {
-	returnCode=${EXIT_SUCCESS}
-	if [[ -n "$(find . -type d -exec chmod 555 {} \; 2>&1)" ]];
+	returnStatus=${EXIT_SUCCESS}
+	if [ -n "$(find . -type d -exec chmod 555 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f ! -name "*.sh" -exec chmod 444 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f ! -name "*.sh" -exec chmod 444 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f -name "*.sh" -exec chmod 544 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f -name "*.sh" -exec chmod 544 {} \; 2>&1)" ];
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
 	if ! chown -R root:root ".";
 	then
-		returnCode=${EXIT_FAILURE}
+		returnStatus=${EXIT_FAILURE}
 	fi
-	return ${returnCode}
+	return ${returnStatus}
 }
 
 ui_print ""
@@ -74,17 +74,9 @@ readonly MIN_APATCH_VER_CODE=10927
 readonly MIN_KSU_VER_CODE=11981
 readonly MIN_MAGISK_VER_CODE=28000
 
-if $BOOTMODE;
+if ${BOOTMODE};
 then
-	if [[ "${APATCH}" == "true" ]];
-	then
-		if [[ ${APATCH_VER_CODE} -ge ${MIN_APATCH_VER_CODE} ]];
-		then
-			ui_print "The action button is supported (Apatch ${APATCH_VER_CODE} >= ${MIN_APATCH_VER_CODE}). "
-		else
-			ui_print "Warning: The action button is not supported (Apatch ${APATCH_VER_CODE}). You can update dynamic configurations only by flashing this module. Please try to use the latest Apatch (>= ${MIN_APATCH_VER_CODE}). "
-		fi
-	elif [[ "${KSU}" == "true" ]];
+	if [ "true" == "${KSU}" ];
 	then
 		if [[ ${KSU_VER_CODE} -ge ${MIN_KSU_VER_CODE} ]];
 		then
@@ -92,7 +84,15 @@ then
 		else
 			ui_print "Warning: The action button is not supported (KSU ${KSU_VER_CODE}). You can update dynamic configurations only by flashing this module. Please try to use the latest KSU (>= ${MIN_KSU_VER_CODE}). "
 		fi
-	elif [[ -n "${MAGISK_VER_CODE}" ]];
+	elif [ "true" == "${APATCH}" ];
+	then
+		if [[ ${APATCH_VER_CODE} -ge ${MIN_APATCH_VER_CODE} ]];
+		then
+			ui_print "The action button is supported (Apatch ${APATCH_VER_CODE} >= ${MIN_APATCH_VER_CODE}). "
+		else
+			ui_print "Warning: The action button is not supported (Apatch ${APATCH_VER_CODE}). You can update dynamic configurations only by flashing this module. Please try to use the latest Apatch (>= ${MIN_APATCH_VER_CODE}). "
+		fi
+	elif [ -n "${MAGISK_VER_CODE}" ];
 	then
 		if [[ ${MAGISK_VER_CODE} -ge ${MIN_MAGISK_VER_CODE} ]];
 		then
@@ -248,14 +248,14 @@ gapTime=$(expr ${endGapTime} - ${startGapTime})
 ui_print "${keyMessage}"
 ui_print $(yes "=" | head -n ${innerSymbolCount} | tr -d '\n')
 actionStrings="$(sh "${actionFilePath}" ${keyCode})"
-exitCode=$?
+exitStatus=$?
 ui_print "${actionStrings}"
 ui_print $(yes "=" | head -n ${innerSymbolCount} | tr -d '\n')
-if [[ ${EXIT_SUCCESS} == ${exitCode} ]];
+if [[ ${EXIT_SUCCESS} == ${exitStatus} ]];
 then
-	ui_print "Successfully executed the \`\`"${actionFilePath}"\`\` (${exitCode}). "
+	ui_print "Successfully executed the \`\`"${actionFilePath}"\`\` (${exitStatus}). "
 else
-	ui_print "Warning: The execution of \`\`"${actionFilePath}"\`\` returned a non-zero exit code (${exitCode}). "
+	ui_print "Warning: The execution of \`\`"${actionFilePath}"\`\` returned a non-zero exit code (${exitStatus}). "
 fi
 
 # Finish #
