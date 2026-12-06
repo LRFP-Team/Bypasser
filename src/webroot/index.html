@@ -1034,40 +1034,88 @@
 			
 			function pick(accept)
 			{
+				if ("function" === typeof cancelActivePick)
+					cancelActivePick();
 				return new Promise((resolve, reject) => {
 					const input = document.getElementById("filePicker");
-					if (!input) {
+					if (!input)
+					{
 						reject(new Error("Failed to find an input controller. "));
 						return;
 					}
 					let settled = false;
-					let focusTimer = null;
+					let fallbackTimer = null;
+					const cleanup = () => {
+						clearTimeout(fallbackTimer);
+						fallbackTimer = null;
+						input.removeEventListener("change", onChange);
+						input.removeEventListener("cancel", onCancel);
+						window.removeEventListener("focus", onReturn);
+						window.removeEventListener("pageshow", onReturn);
+						document.removeEventListener("visibilitychange", onVisibilityChange);
+						if (cancelSelf === cancelActivePick)
+							cancelActivePick = null;
+					};
 					const finish = (file) => {
 						if (settled)
 							return;
 						settled = true;
-						clearTimeout(focusTimer);
-						input.removeEventListener("change", onChange);
-						window.removeEventListener("focus", onWindowFocus);
+						cleanup();
 						resolve(file || null);
+					};
+					const cancelSelf = () => {
+						finish(null);
+					};
+					const scheduleFallback = () => {
+						if (settled)
+							return;
+						clearTimeout(fallbackTimer);
+						fallbackTimer = setTimeout(() => {
+							if (settled || "hidden" === document.visibilityState)
+								return;
+							const file = input.files && input.files[0];
+							finish(file || null);
+						}, 500);
 					};
 					const onChange = () => {
 						const file = input.files && input.files[0];
 						finish(file || null);
 					};
-					const onWindowFocus = () => {
-						clearTimeout(focusTimer);
-						focusTimer = setTimeout(() => {
-							const file = input.files && input.files[0];
-							finish(file || null);
-						}, 300);
+					const onCancel = () => {
+						finish(null);
 					};
+					const onReturn = () => {
+						if ("hidden" !== document.visibilityState)
+							scheduleFallback();
+					};
+					const onVisibilityChange = () => {
+						if ("visible" === document.visibilityState)
+							scheduleFallback();
+						else
+						{
+							clearTimeout(fallbackTimer);
+							fallbackTimer = null;
+						}
+					};
+					cancelActivePick = cancelSelf;
 					input.value = "";
 					input.multiple = false;
 					input.accept = accept || "*/*";
 					input.addEventListener("change", onChange, { once: true });
-					window.addEventListener("focus", onWindowFocus, { once: true });
-					input.click();
+					input.addEventListener("cancel", onCancel, { once: true });
+					window.addEventListener("focus", onReturn);
+					window.addEventListener("pageshow", onReturn);
+					document.addEventListener("visibilitychange", onVisibilityChange);
+					try
+					{
+						input.click();
+					}
+					catch (exception)
+					{
+						settled = true;
+						cleanup();
+						reject(exception);
+					}
 				});
 			}
 			function arrayBufferToBase64(buffer)
@@ -1086,74 +1134,103 @@
 			{
 				if (isOperatingImporter)
 				{
-					console.debug("Debug: ``importKeybox: true === isOperatingImporter;``");
-					return;
+					if ("function" === typeof cancelActivePick)
+					{
+						cancelActivePick();
+						isOperatingImporter = false;
+					}
+					else
+					{
+						console.debug("Debug: ``importKeybox: true === isOperatingImporter;``");
+						return;
+					}
 				}
+				const operationId = ++activeImporterOperationId;
 				isOperatingImporter = true;
 				console.debug("Debug: ``importKeybox: isOperatingImporter = true;``");
 				const targetKeyboxFilePathCount = targetKeyboxFilePaths.length;
 				const importerStatusElement = document.getElementById("importerStatus");
 				if ("function" === typeof execute)
 				{
-					const sourceKeyboxFile = await pick("text/xml");
-					if (
-						sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
-						&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
-					)
+					try
 					{
-						const arrayBuffer = await sourceKeyboxFile.arrayBuffer();
-						const base64Data = arrayBufferToBase64(arrayBuffer);
-						let keyboxImportingFlag = true;
-						for (let targetKeyboxFilePath of targetKeyboxFilePaths)
+						const sourceKeyboxFile = await pick("text/xml");
+						if (operationId !== activeImporterOperationId)
+							return;
+						if (
+							sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
+							&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
+						)
 						{
-							const resultObject = await execute(
-								`mkdir -p "$(dirname "${targetKeyboxFilePath}")" && rm -f "${targetKeyboxFilePath}" `
-								+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetKeyboxFilePath}" && chmod 444 "${targetKeyboxFilePath}"`
-							);
-							if (
-								(
-									"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-									&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-								) || ("string" === typeof resultObject && !resultObject)
-							)
+							const arrayBuffer = await sourceKeyboxFile.arrayBuffer();
+							const base64Data = arrayBufferToBase64(arrayBuffer);
+							let keyboxImportingFlag = true;
+							for (let targetKeyboxFilePath of targetKeyboxFilePaths)
 							{
-								
+								const resultObject = await execute(
+									`mkdir -p "$(dirname "${targetKeyboxFilePath}")" && rm -f "${targetKeyboxFilePath}" `
+									+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetKeyboxFilePath}" && chmod 444 "${targetKeyboxFilePath}"`
+								);
+								if (
+									(
+										"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+										&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+									) || ("string" === typeof resultObject && !resultObject)
+								)
+								{
+									
+								}
+								else
+									keyboxImportingFlag = false;
+							}
+							if (keyboxImportingFlag)
+							{
+								importerStatusElement.innerHTML = `Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+								importerStatusElement.className = "content status statusShown informationColor";
+								console.log(`Info: Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("Debug: Successfully hid the importer status. ");
+									isOperatingImporter = false;
+									console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+								}, defaultDisplayTime);
 							}
 							else
-								keyboxImportingFlag = false;
-						}
-						if (keyboxImportingFlag)
-						{
-							importerStatusElement.innerHTML = `Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
-							importerStatusElement.className = "content status statusShown informationColor";
-							console.log(`Info: Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							{
+								importerStatusElement.innerHTML = `<b>Error</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+								importerStatusElement.className = "content status statusShown errorColor";
+								console.error(`Error: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("Debug: Successfully hid the importer status. ");
+									isOperatingImporter = false;
+									console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+								}, defaultDisplayTime);
+							}
 						}
 						else
 						{
-							importerStatusElement.innerHTML = `<b>Error</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
-							importerStatusElement.className = "content status statusShown errorColor";
-							console.error(`Error: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							console.debug(`Debug: Skipped importing the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+							isOperatingImporter = false;
+							console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
 						}
 					}
-					else
+					catch (exception)
 					{
-						console.debug(`Debug: Skipped importing the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-						isOperatingImporter = false;
-						console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+						if (operationId !== activeImporterOperationId)
+							return;
+						importerStatusElement.innerHTML = `<b>Error</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+						importerStatusElement.className = "content status statusShown errorColor";
+						console.error(`Error: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the following exception. `, exception);
+						setTimeout(() => {
+							importerStatusElement.className = "content status statusHidden informationColor";
+							importerStatusElement.innerHTML = "";
+							console.debug("Debug: Successfully hid the importer status. ");
+							isOperatingImporter = false;
+							console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+						}, defaultDisplayTime);
 					}
 				}
 				else
@@ -1176,61 +1253,90 @@
 			{
 				if (isOperatingImporter)
 				{
-					console.debug("Debug: ``importSUSFS: true === isOperatingImporter;``");
-					return;
+					if ("function" === typeof cancelActivePick)
+					{
+						cancelActivePick();
+						isOperatingImporter = false;
+					}
+					else
+					{
+						console.debug("Debug: ``importSUSFS: true === isOperatingImporter;``");
+						return;
+					}
 				}
+				const operationId = ++activeImporterOperationId;
 				isOperatingImporter = true;
 				console.debug("Debug: ``importSUSFS: isOperatingImporter = true;``");
 				const importerStatusElement = document.getElementById("importerStatus");
 				if ("function" === typeof execute)
 				{
-					const sourceSUSFSFile = await pick("*/*");
-					if (sourceSUSFSFile && "function" === typeof sourceSUSFSFile.arrayBuffer && sourceSUSFSFile.size > 0 && sourceSUSFSFile.name && sourceSUSFSFile.name.endsWith(".ko"))
+					try
 					{
-						const arrayBuffer = await sourceSUSFSFile.arrayBuffer();
-						const base64Data = arrayBufferToBase64(arrayBuffer);
-						const targetSUSFSFilePath = targetSUSFSDirectoryPath + "/" + sourceSUSFSFile.name;
-						const resultObject = await execute(
-							`mkdir -p "${targetSUSFSDirectoryPath}" && rm -f "${targetSUSFSFilePath}" `
-							+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetSUSFSFilePath}" && chmod 444 "${targetSUSFSFilePath}"`
-						);
-						if (
-							(
-								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-								&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-							) || ("string" === typeof resultObject && !resultObject)
-						)
+						const sourceSUSFSFile = await pick("*/*");
+						if (operationId !== activeImporterOperationId)
+							return;
+						if (sourceSUSFSFile && "function" === typeof sourceSUSFSFile.arrayBuffer && sourceSUSFSFile.size > 0 && sourceSUSFSFile.name && sourceSUSFSFile.name.endsWith(".ko"))
 						{
-							importerStatusElement.innerHTML = "Successfully imported the SUSFS KO file. ";
-							importerStatusElement.className = "content status statusShown informationColor";
-							console.log("Info: Successfully imported the SUSFS KO file. ");
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							const arrayBuffer = await sourceSUSFSFile.arrayBuffer();
+							const base64Data = arrayBufferToBase64(arrayBuffer);
+							const targetSUSFSFilePath = targetSUSFSDirectoryPath + "/" + sourceSUSFSFile.name;
+							const resultObject = await execute(
+								`mkdir -p "${targetSUSFSDirectoryPath}" && rm -f "${targetSUSFSFilePath}" `
+								+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetSUSFSFilePath}" && chmod 444 "${targetSUSFSFilePath}"`
+							);
+							if (
+								(
+									"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+									&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+								) || ("string" === typeof resultObject && !resultObject)
+							)
+							{
+								importerStatusElement.innerHTML = "Successfully imported the SUSFS KO file. ";
+								importerStatusElement.className = "content status statusShown informationColor";
+								console.log("Info: Successfully imported the SUSFS KO file. ");
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("Debug: Successfully hid the importer status. ");
+									isOperatingImporter = false;
+									console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+								}, defaultDisplayTime);
+							}
+							else
+							{
+								importerStatusElement.innerHTML = "<b>Error</b>: Failed to import the SUSFS KO file. ";
+								importerStatusElement.className = "content status statusShown errorColor";
+								console.error("Error: Failed to import the SUSFS KO file due to the following exception. ", resultObject);
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("Debug: Successfully hid the importer status. ");
+									isOperatingImporter = false;
+									console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+								}, defaultDisplayTime);
+							}
 						}
 						else
 						{
-							importerStatusElement.innerHTML = "<b>Error</b>: Failed to import the SUSFS KO file. ";
-							importerStatusElement.className = "content status statusShown errorColor";
-							console.error("Error: Failed to import the SUSFS KO file due to the following exception. ", resultObject);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							console.debug(`Debug: Skipped importing the SUSFS KO file. `);
+							isOperatingImporter = false;
+							console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
 						}
 					}
-					else
+					catch (exception)
 					{
-						console.debug(`Debug: Skipped importing the SUSFS KO file. `);
-						isOperatingImporter = false;
-						console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+						if (operationId !== activeImporterOperationId)
+							return;
+						importerStatusElement.innerHTML = "<b>Error</b>: Failed to import the SUSFS KO file. ";
+						importerStatusElement.className = "content status statusShown errorColor";
+						console.error("Error: Failed to import the SUSFS KO file due to the following exception. ", exception);
+						setTimeout(() => {
+							importerStatusElement.className = "content status statusHidden informationColor";
+							importerStatusElement.innerHTML = "";
+							console.debug("Debug: Successfully hid the importer status. ");
+							isOperatingImporter = false;
+							console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+						}, defaultDisplayTime);
 					}
 				}
 				else
@@ -1270,6 +1376,8 @@
 			let isOperatingDatabase = false;
 			let isOperatingGenerator = false;
 			let isOperatingImporter = false;
+			let activeImporterOperationId = 0;
+			let cancelActivePick = null;
 			displayActionSlot();
 			displayDatabase();
 			displayArchitecture();
