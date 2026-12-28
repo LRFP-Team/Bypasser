@@ -343,17 +343,19 @@ private:
 		if (apkFile.is_open())
 		{
 			const std::streampos fileSize = apkFile.tellg();
-			if (fileSize <= 0)
+			if (fileSize < static_cast<std::streampos>(sizeof(EndOfCentralDirectoryRecord)))
 				return false;
 			else
 			{
-				/* Seek the EOCD signature (0x06054b50) whose minimum size is 32 bytes from the end of the file */
+				/* Seek the EOCD signature (0x06054b50) whose minimum size is 22 bytes from the end of the file */
 				const size_t maxSearch = (fileSize > static_cast<std::streampos>(65557)) ? 65557 : static_cast<size_t>(fileSize);
 				std::vector<char> buffer(maxSearch);
 				apkFile.seekg(fileSize - static_cast<std::streampos>(maxSearch));
-				apkFile.read(buffer.data(), maxSearch);
+				apkFile.read(buffer.data(), static_cast<std::streamsize>(maxSearch));
+				if (!apkFile || static_cast<size_t>(apkFile.gcount()) != maxSearch)
+					return false;
 				long long int eocdOffset = EOF;
-				for (long long int i = static_cast<long long int>(maxSearch) - 22; i >= 0; --i)
+				for (long long int i = static_cast<long long int>(maxSearch) - static_cast<long long int>(sizeof(EndOfCentralDirectoryRecord)); i >= 0; --i)
 				{
 					uint32_t signature;
 					std::memcpy(&signature, &buffer[i], sizeof(signature));
@@ -370,15 +372,26 @@ private:
 					/* Walk the ZIP */
 					EndOfCentralDirectoryRecord eocd;
 					std::memcpy(&eocd, &buffer[eocdOffset], sizeof(EndOfCentralDirectoryRecord));
+					if (static_cast<std::streampos>(eocd.offsetOfStartOfCentralDirectory) >= fileSize)
+						return false;
 					apkFile.seekg(eocd.offsetOfStartOfCentralDirectory);
+					if (!apkFile)
+						return false;
 					for (uint16_t i = 0; i < eocd.totalNumberOfCentralDirectoryRecords; ++i)
 					{
 						CentralDirectoryFileHeader cdfh;
 						apkFile.read(reinterpret_cast<char*>(&cdfh), sizeof(CentralDirectoryFileHeader));
+						if (!apkFile || static_cast<size_t>(apkFile.gcount()) != sizeof(CentralDirectoryFileHeader))
+							return false;
 						if (0x02014b50 == cdfh.signature)
 						{
 							std::vector<char> nameBuf(cdfh.fileNameLength);
-							apkFile.read(nameBuf.data(), cdfh.fileNameLength);
+							if (cdfh.fileNameLength > 0)
+							{
+								apkFile.read(nameBuf.data(), cdfh.fileNameLength);
+								if (!apkFile || static_cast<size_t>(apkFile.gcount()) != cdfh.fileNameLength)
+									return false;
+							}
 							std::string fileName(nameBuf.data(), cdfh.fileNameLength);
 							if ("assets/xposed_init" == fileName)
 							{
@@ -386,7 +399,9 @@ private:
 								this->print(std::string("Located ") + (isPlugin ? "true" : "false") + " \"assets/xposed_init\" in " + escapeString(apkFilePath) + ". ", LogLevel::Trace);
 								return true;
 							}
-							apkFile.seekg(cdfh.extraFieldLength + cdfh.fileCommentLength, std::ios::cur);
+							apkFile.seekg(static_cast<std::streamoff>(cdfh.extraFieldLength) + static_cast<std::streamoff>(cdfh.fileCommentLength), std::ios::cur);
+							if (!apkFile)
+								return false;
 						}
 						else // broken item signature
 							return false;
@@ -1398,12 +1413,12 @@ public:
 								{
 									if (innerEntryIt.value().get<bool>()) // add to the ``extraAppList`` if it is not in any of the templates applied
 									{
-										bool addingFlag = !hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].contains(innerEntryIt.key());
+										bool addingFlag = std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
 										if (addingFlag)
 											for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
 											{
 												const std::string templateName = value.get<std::string>();
-												if (hmaV92WhitelistConfiguration["templates"].contains(templateName) && hmaV92WhitelistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92WhitelistConfiguration["templates"][templateName].contains("appList") && hmaV92WhitelistConfiguration["templates"][templateName]["appList"].contains(innerEntryIt.key()))
+												if (hmaV92WhitelistConfiguration["templates"].contains(templateName) && hmaV92WhitelistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92WhitelistConfiguration["templates"][templateName].contains("appList") && hmaV92WhitelistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend())
 												{
 													addingFlag = false;
 													break;
@@ -1421,7 +1436,7 @@ public:
 												for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["templates"][templateName]["appList"])
 												{
 													const std::string packageName = value.get<std::string>();
-													if (!hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].contains(packageName))
+													if (std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
 														hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
 												}
 												templateArrayIt = hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
@@ -1566,7 +1581,7 @@ public:
 												for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["templates"][templateName]["appList"])
 												{
 													const std::string packageName = value.get<std::string>();
-													if (!hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].contains(packageName))
+													if (std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
 														hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
 												}
 												templateArrayIt = hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
@@ -1579,12 +1594,12 @@ public:
 										}
 									else // add to the ``extraAppList`` if it is not in any of the templates applied
 									{
-										bool addingFlag = !hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].contains(innerEntryIt.key());
+										bool addingFlag = std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
 										if (addingFlag)
 											for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
 											{
 												const std::string templateName = value.get<std::string>();
-												if (hmaV92BlacklistConfiguration["templates"].contains(templateName) && hmaV92BlacklistConfiguration["templates"][templateName].contains("isWhitelist") && !hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92BlacklistConfiguration["templates"][templateName].contains("appList") && hmaV92BlacklistConfiguration["templates"][templateName]["appList"].contains(innerEntryIt.key()))
+												if (hmaV92BlacklistConfiguration["templates"].contains(templateName) && hmaV92BlacklistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && !hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92BlacklistConfiguration["templates"][templateName].contains("appList") && hmaV92BlacklistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend())
 												{
 													addingFlag = false;
 													break;
@@ -1668,7 +1683,7 @@ public:
 		}
 		else
 		{
-			this->print("Error: Please parse the input database JSON file and conduct the local scanning before generating the HMA configuration JSON files. ", LogLevel::Error);
+			this->print("Please parse the input database JSON file and conduct the local scanning before generating the HMA configuration JSON files. ", LogLevel::Error);
 			return false;
 		}
 	}
@@ -1968,7 +1983,7 @@ public:
 		}
 		else
 		{
-			this->print("Error: Please parse the input database JSON file and conduct the local scanning before generating the HMA-OSS configuration JSON files. ", LogLevel::Error);
+			this->print("Please parse the input database JSON file and conduct the local scanning before generating the HMA-OSS configuration JSON files. ", LogLevel::Error);
 			return false;
 		}
 	}
@@ -1984,17 +1999,17 @@ public:
 				std::string shellScript = "#!/system/bin/sh\n"
 				"readonly EXIT_SUCCESS=0\n"
 				"readonly EXIT_FAILURE=1\n"
-				"readonly EOF=-1\n\n"
+				"readonly EOF=255\n\n"
 				"errorLevel=${EXIT_SUCCESS}\n"
 				"if echo \"${EXTERNAL_STORAGE}\" | grep -qE \"^(/[A-Za-z0-9_-]+)+$\";\n"
 				"then\n"
-				"\treadonly directories=\"/data/data /data/user/0 /data/user_de/0 ${EXTERNAL_STORAGE}/Android/data ${EXTERNAL_STORAGE}/Android/obb ${EXTERNAL_STORAGE}/Android/\u200Bdata ${EXTERNAL_STORAGE}/Android/\u200Bobb\"\n"
-				"\treadonly wxDownloadDirectoryPath=\"${EXTERNAL_STORAGE}/Download/WechatXposed\"\n"
+				"\treadonly Directories=\"/data/data /data/user/0 /data/user_de/0 ${EXTERNAL_STORAGE}/Android/data ${EXTERNAL_STORAGE}/Android/obb ${EXTERNAL_STORAGE}/Android/\u200Bdata ${EXTERNAL_STORAGE}/Android/\u200Bobb\"\n"
+				"\treadonly WxDownloadDirectoryPath=\"${EXTERNAL_STORAGE}/Download/WechatXposed\"\n"
 				"else\n"
-				"\treadonly directories=\"/data/data /data/user/0 /data/user_de/0 /sdcard/Android/data /sdcard/Android/obb /sdcard/Android/\u200Bdata /sdcard/Android/\u200Bobb\"\n"
-				"\treadonly wxDownloadDirectoryPath=\"/sdcard/Download/WechatXposed\"\n"
+				"\treadonly Directories=\"/data/data /data/user/0 /data/user_de/0 /sdcard/Android/data /sdcard/Android/obb /sdcard/Android/\u200Bdata /sdcard/Android/\u200Bobb\"\n"
+				"\treadonly WxDownloadDirectoryPath=\"/sdcard/Download/WechatXposed\"\n"
 				"fi\n\n"
-				"if [[ $(id -u) -eq 0 ]];\n"
+				"if [ \"$(id -u)\" -eq 0 ];\n"
 				"then\n"
 				"\terrorLevel=${EOF}\n"
 				"\techo \"You are running this script as root. Please run it as a regular user.\"\n"
@@ -2005,37 +2020,45 @@ public:
 				shellScript += "readonly D=" + this->array2string(this->j["D"], "\"", " ", "\"") + "\n";
 				shellScript += "for d in ${D};\n"
 				"do\n"
-				"\tfor directory in ${directories};\n"
+				"\tfor directory in ${Directories};\n"
 				"\tdo\n"
 				"\t\tsensitivePath=\"${directory}/${d}\"\n"
-				"\t\tif [[ -e \"${sensitivePath}\" ]];\n"
+				"\t\tif [ -e \"${sensitivePath}\" ];\n"
 				"\t\tthen\n"
 				"\t\t\terrorLevel=${EXIT_FAILURE}\n"
 				"\t\t\techo \"- Found \\\"${sensitivePath}\\\" (\\$D\\$). \"\n"
 				"\t\tfi\n"
 				"\tdone\n"
 				"done\n\n";
-				shellScript += "M=" + this->array2string(this->j["M"], "\"", " ", "\"") + "\n";
-				shellScript += "hostPackageName=\"$(pm list packages --uid $(id -u) | sed -n \'s/^package:\\([^ ]*\\).*/\\1/p\')\"\n";
-				shellScript += "M=$(echo \"${M}\" | sed -E \"s/(^| )$hostPackageName( |$)/ /g\" | sed \'s/^ *//;s/ *$//\')\n";
-				shellScript += "for m in ${M};\n"
+				shellScript += "readonly M=" + this->array2string(this->j["M"], "\"", " ", "\"") + "\n";
+				shellScript += "hostPackageNames=\"\"\n"
+				"for hostPackageName in $(pm list packages --uid \"$(id -u)\" 2>/dev/null | sed -n 's/^package:\\([^[:space:]]*\\).*/\\1/p');\n"
 				"do\n"
-				"\tfor directory in ${directories};\n"
+				"\thostPackageNames=\"${hostPackageNames} ${hostPackageName}\"\n"
+				"done\n"
+				"for m in ${M};\n"
+				"do\n"
+				"\tcase \"${hostPackageNames} \" in\n"
+				"\t\t*\" ${m} \"*)\n"
+				"\t\t\tcontinue\n"
+				"\t\t\t;;\n"
+				"\tesac\n"
+				"\tfor directory in ${Directories};\n"
 				"\tdo\n"
 				"\t\tsensitivePath=\"${directory}/${m}\"\n"
-				"\t\tif [[ -e \"${sensitivePath}\" ]];\n"
+				"\t\tif [ -e \"${sensitivePath}\" ];\n"
 				"\t\tthen\n"
 				"\t\t\terrorLevel=${EXIT_FAILURE}\n"
 				"\t\t\techo \"- Found \\\"${sensitivePath}\\\" (\\$M\\$). \"\n"
 				"\t\tfi\n"
 				"\tdone\n"
 				"done\n\n"
-				"if [[ -e \"${wxDownloadDirectoryPath}\" ]];\n"
+				"if [ -e \"${WxDownloadDirectoryPath}\" ];\n"
 				"then\n"
 				"\terrorLevel=${EXIT_FAILURE}\n"
-				"\techo \"- Found \\\"${wxDownloadDirectoryPath}\\\" (\\$M_P\\$). \"\n"
+				"\techo \"- Found \\\"${WxDownloadDirectoryPath}\\\" (\\$M_P\\$). \"\n"
 				"fi\n\n"
-				"if [[ ${EXIT_SUCCESS} -eq ${errorLevel} ]];\n"
+				"if [ \"${EXIT_SUCCESS}\" -eq \"${errorLevel}\" ];\n"
 				"then\n"
 				"\techo \"Finished scanning as a regular user. You should have bypassed the path detection.\"\n"
 				"else\n"
@@ -2561,10 +2584,17 @@ public:
 					this->print("After erasing, ``OhMyKeymintInjector.size()`` is " + std::to_string(OhMyKeymintInjector.size()) + ". ", LogLevel::Debug);
 				}
 				std::vector<std::string> scopeVector{};
-				scopeVector.push_back(scopeKey + " = [");
-				for (const std::string& targetPackageName : targetPackageNames)
-					scopeVector.push_back("  " + escapeString(targetPackageName) + ",");
-				scopeVector.push_back("]");
+				if (targetPackageNames.empty())
+					scopeVector.push_back(scopeKey + " = []");
+				else
+				{
+					scopeVector.push_back(scopeKey + " = [");
+					const size_t lastElementIndex = targetPackageNames.size() - 1;
+					for (size_t elementIndex = 0; elementIndex < lastElementIndex; ++elementIndex)
+						scopeVector.push_back("  " + escapeString(targetPackageNames[elementIndex]) + ",");
+					scopeVector.push_back("  " + escapeString(targetPackageNames[lastElementIndex]));
+					scopeVector.push_back("]");
+				}
 				OhMyKeymintInjector.insert(OhMyKeymintInjector.begin() + static_cast<std::ptrdiff_t>(scopeStartingIndex), scopeVector.begin(), scopeVector.end());
 				this->print("After inserting " + std::to_string(scopeVector.size()) + " line(s) at ``OhMyKeymintInjector[" + std::to_string(scopeStartingIndex) + "]``, ``OhMyKeymintInjector.size()`` is " + std::to_string(OhMyKeymintInjector.size()) + ". ", LogLevel::Debug);
 				if ("." == this->outputOhMyKeymintInjectorFilePath)

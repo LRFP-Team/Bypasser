@@ -313,12 +313,11 @@
 			<table id="importerButtons" class="content informationColor">
 				<tr>
 					<td>
-						<input type="file" id="filePicker" style="display: none;" />
-					</td>
-					<td>
+						<input type="file" id="keyboxPicker" style="display: none;" />
 						<button id="keyboxImporter" onclick="importKeybox();">Import keybox</button>
 					</td>
 					<td>
+						<input type="file" id="susfsPicker" style="display: none;" />
 						<button id="susfsImporter" onclick="importSUSFS();">Import SUSFS</button>
 					</td>
 				</tr>
@@ -328,8 +327,8 @@
 		</div>
 		<div id="repositoryContainer" class="container">
 			Repositories
-			<div id="aboutLRFP" class="content informationColor"><a href="https://github.com/LRFP-Team/LRFP" target="blank">https://github.com/LRFP-Team/LRFP</a></div>
-			<div id="aboutBypasser" class="content informationColor"><a href="https://github.com/LRFP-Team/Bypasser" target="blank">https://github.com/LRFP-Team/Bypasser</a></div>
+			<div id="aboutLRFP" class="content informationColor"><a href="https://github.com/LRFP-Team/LRFP" target="_blank" rel="noopener noreferrer">https://github.com/LRFP-Team/LRFP</a></div>
+			<div id="aboutBypasser" class="content informationColor"><a href="https://github.com/LRFP-Team/Bypasser" target="_blank" rel="noopener noreferrer">https://github.com/LRFP-Team/Bypasser</a></div>
 		</div>
 		
 		<script type="text/javascript">
@@ -339,49 +338,176 @@
 				{
 					if ("object" === typeof window.ksu && "function" === typeof window.ksu.exec)
 					{
-						console.debug("Debug: ``execute = window.ksu.exec;``");
+						console.debug("[Debug] ``execute = window.ksu.exec;``");
 						return window.ksu.exec.bind(window.ksu);
 					}
 					if ("object" === typeof window.apatch)
 					{
 						if ("function" === typeof window.apatch.exec)
 						{
-							console.debug("Debug: ``execute = window.apatch.exec;``");
+							console.debug("[Debug] ``execute = window.apatch.exec;``");
 							return window.apatch.exec.bind(window.apatch);
 						}
 						if ("object" === typeof window.apatch.ksu && "function" === typeof window.apatch.ksu.exec)
 						{
-							console.debug("Debug: ``execute = window.apatch.ksu.exec;``");
+							console.debug("[Debug] ``execute = window.apatch.ksu.exec;``");
 							return window.apatch.ksu.exec.bind(window.apatch.ksu);
 						}
 					}
 				}
 				if ("object" === typeof ksu && "function" === typeof ksu.exec)
 				{
-					console.debug("Debug: ``execute = ksu.exec;``");	
+					console.debug("[Debug] ``execute = ksu.exec;``");	
 					return ksu.exec.bind(ksu);
 				}
 				if ("object" === typeof apatch && "function" === typeof apatch.exec)
 				{
-					console.debug("Debug: ``execute = apatch.exec;``");
+					console.debug("[Debug] ``execute = apatch.exec;``");
 					return apatch.exec.bind(apatch);
 				}
 				return undefined;
 			}
-			
-			function displayActionSlot()
+			function acquireLock(identifier, functionName)
 			{
-				if (isOperatingActionSlot)
+				if (Object.hasOwn(locks, identifier))
+					if (locks[identifier])
+					{
+						console.debug(`[Debug] \`\`${functionName}\`\`: \`\`true === locks[${JSON.stringify(identifier)}];\`\`. `);
+						return false;
+					}
+					else
+					{
+						locks[identifier] = true;
+						console.debug(`[Debug] \`\`${functionName}\`\`: \`\`locks[${JSON.stringify(identifier)}] = true;\`\`. `);
+						return true;
+					}
+				else
 				{
-					console.debug("Debug: ``displayActionSlot: true === isOperatingActionSlot;``");
-					return;
+					console.warn(`[Warning] \`\`${functionName}\`\`: The lock identifier ${JSON.stringify(identifier)} is invalid. `);
+					return false;
 				}
-				isOperatingActionSlot = true;
-				console.debug("Debug: ``displayActionSlot: isOperatingActionSlot = true;``");
+			}
+			function releaseLock(identifier, functionName)
+			{
+				if (Object.hasOwn(locks, identifier))
+					if (locks[identifier])
+					{
+						locks[identifier] = false;
+						console.debug(`[Debug] \`\`${functionName}\`\`: \`\`locks[${JSON.stringify(identifier)}] = false;\`\`. `);
+						return true;
+					}
+					else
+					{
+						console.debug(`[Debug] \`\`${functionName}\`\`: \`\`false === locks[${JSON.stringify(identifier)}];\`\`. `);
+						return false;
+					}
+				else
+				{
+					console.warn(`[Warning] \`\`${functionName}\`\`: The lock identifier ${JSON.stringify(identifier)} is invalid. `);
+					return false;
+				}
+			}
+			function shellSingleQuote(value)
+			{
+				return `'${String(value).replace(/'/g, "'\\''")}'`;
+			}
+			function isExecutionSuccess(resultObject)
+			{
+				return (
+					(
+						"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+						&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+					) || ("string" === typeof resultObject && !resultObject)
+				);
+			}
+			function arrayBufferToBase64(buffer)
+			{
+				const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+				const chunkSize = 0x8000;
+				let binary = "";
+				for (let i = 0; i < bytes.length; i += chunkSize)
+				{
+					const chunk = bytes.subarray(i, i + chunkSize);
+					binary += String.fromCharCode.apply(null, chunk);
+				}
+				return btoa(binary);
+			}
+			async function writeBase64File(targetFilePath, base64Data, filePermission)
+			{
+				const chunkSize = 65536; /* multiple of 4, safely below Linux MAX_ARG_STRLEN (128 KiB) */
+				const temporaryFilePath = `${targetFilePath}.tmp`;
+				const parentDirectoryPath = targetFilePath.substring(0, targetFilePath.lastIndexOf("/")) || "/";
+				const quotedTarget = shellSingleQuote(targetFilePath);
+				const quotedTemp = shellSingleQuote(temporaryFilePath);
+				const quotedParent = shellSingleQuote(parentDirectoryPath);
+				if (base64Data.length <= chunkSize)
+				{
+					const resultObject = await execute(
+						`mkdir -p ${quotedParent} && rm -f ${quotedTemp} `
+						+ `&& printf '%s' '${base64Data}' | base64 -d > ${quotedTemp} `
+						+ `&& chmod ${filePermission} ${quotedTemp} && mv -f ${quotedTemp} ${quotedTarget}`
+					);
+					if (isExecutionSuccess(resultObject))
+						return true;
+					try
+					{
+						await execute(`rm -f ${quotedTemp}`);
+					}
+					catch (e) {}
+					return false;
+				}
+				const initResult = await execute(`mkdir -p ${quotedParent} && : > ${quotedTemp}`);
+				if (!isExecutionSuccess(initResult))
+					return false;
+				for (let offset = 0; offset < base64Data.length; offset += chunkSize)
+				{
+					const chunk = base64Data.slice(offset, offset + chunkSize);
+					const chunkResult = await execute(`printf '%s' '${chunk}' | base64 -d >> ${quotedTemp}`);
+					if (!isExecutionSuccess(chunkResult))
+					{
+						try
+						{
+							await execute(`rm -f ${quotedTemp}`);
+						}
+						catch (e) {}
+						return false;
+					}
+				}
+				const finalizeResult = await execute(`chmod ${filePermission} ${quotedTemp} && mv -f ${quotedTemp} ${quotedTarget}`);
+				if (isExecutionSuccess(finalizeResult))
+					return true;
+				try
+				{
+					await execute(`rm -f ${quotedTemp}`);
+				}
+				catch (e) {}
+				return false;
+			}
+			function formatStatusException(exception, fallbackMessage)
+			{
+				let formattedMessage = fallbackMessage;
+				let statusColorClass = "fatalColor";
+				if (exception && "string" === typeof exception.message && exception.message.startsWith("[") && exception.message.includes("]"))
+				{
+					const rightBracketIndex = exception.message.indexOf("]");
+					const beforeRightBracket = exception.message.substring(0, rightBracketIndex + 1);
+					const afterRightBracket = exception.message.substring(rightBracketIndex + 1);
+					formattedMessage = `<b>${beforeRightBracket}</b>${afterRightBracket}`;
+					if ("[Error]" === beforeRightBracket)
+						statusColorClass = "errorColor";
+					else if ("[Warning]" === beforeRightBracket)
+						statusColorClass = "warningColor";
+				}
+				return { html: formattedMessage, colorClass: statusColorClass };
+			}
+			function displayActionSlot(skipLock = false)
+			{
+				if (!skipLock && !acquireLock("action", "displayActionSlot"))
+					return;
 				const actionSlotElement = document.getElementById("actionSlot");
 				actionSlotElement.innerHTML = "Please wait while loading the action slot. ";
 				actionSlotElement.className = "content loadingColor";
-				fetch(`./${actionSlotFileName}`)
+				return fetch(`./${actionSlotFileName}`)
 					.then(response => response.text())
 					.then(data => {
 						const dataTrimmed = data.trim();
@@ -389,110 +515,106 @@
 						{
 							actionSlotElement.innerHTML = `The current action slot is <b>${dataTrimmed}</b>. `;
 							actionSlotElement.className = "content informationColor";
-							console.log(`Info: The current action slot is <b>${dataTrimmed}</b>. `);
+							console.log(`[Info] The current action slot is <b>${dataTrimmed}</b>. `);
 						} else
 						{
-							actionSlotElement.innerHTML = "<b>Error</b>: An invalid action slot value is detected. ";
+							actionSlotElement.innerHTML = "<b>[Error]</b> An invalid action slot value is detected. ";
 							actionSlotElement.className = "content errorColor";
-							console.error("Error: An invalid action slot value is detected. ");
+							console.error("[Error] An invalid action slot value is detected. ");
 						}
 					})
 					.catch(error => {
 						const actionSlotElement = document.getElementById("actionSlot");
-						actionSlotElement.innerHTML = "<b>Fatal</b>: Cannot fetch or parse the action slot. ";
+						actionSlotElement.innerHTML = "<b>[Fatal]</b> Cannot fetch or parse the action slot. ";
 						actionSlotElement.className = "content fatalColor";
-						console.error("Fatal: Failed to fetch or parse the action slot due to the following exception. \n", error);
+						console.error("[Fatal] Failed to fetch or parse the action slot due to the following exception. \n", error);
 					})
-					 .finally(() => {
-						isOperatingActionSlot = false;
-						console.debug("Debug: ``displayActionSlot: isOperatingActionSlot = false;``");
+					.finally(() => {
+						if (!skipLock)
+							releaseLock("action", "displayActionSlot");
 					});
 			}
 			async function swapActionSlotTo(targetValue)
 			{
-				if (isOperatingActionSlot)
-				{
-					console.debug("Debug: ``swapActionSlotTo: true === isOperatingActionSlot;``");
+				if (!acquireLock("action", "swapActionSlotTo"))
 					return;
-				}
-				isOperatingActionSlot = true;
-				console.debug("Debug: ``swapActionSlotTo: isOperatingActionSlot = true;``");
 				const actionStatusElement = document.getElementById("actionStatus");
 				if ("function" === typeof execute)
 					if ("A" === targetValue || "B" === targetValue)
 					{
-						const resultObject = await execute(
-							`rm -f "${actionSlotFilePath}" && echo -n "${targetValue}" > "${actionSlotFilePath}" && chmod 444 "${actionSlotFilePath}"`
-						);
-						if (
-							(
-								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-								&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-							) || ("string" === typeof resultObject && !resultObject)
-						)
+						try
 						{
-							actionStatusElement.innerHTML = `Successfully swapped the action slot to ${targetValue}. `
-							actionStatusElement.className = "content status statusShown informationColor";
-							console.log(`Info: Successfully swapped the action slot to ${targetValue}. `);
-							setTimeout(() => {
-								actionStatusElement.className = "content status statusHidden informationColor";
-								actionStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the action status. ");
-								isOperatingActionSlot = false;
-								console.debug("Debug: ``swapActionSlotTo: isOperatingActionSlot = false;``");
-							}, defaultDisplayTime);
+							const resultObject = await execute(
+								`rm -f ${shellSingleQuote(actionSlotFilePath)} && printf '%s' '${targetValue}' > ${shellSingleQuote(actionSlotFilePath)} && chmod ${filePermission} ${shellSingleQuote(actionSlotFilePath)}`
+							);
+							if (isExecutionSuccess(resultObject))
+							{
+								actionStatusElement.innerHTML = `Successfully swapped the action slot to ${targetValue}. `
+								actionStatusElement.className = "content status statusShown informationColor";
+								console.log(`[Info] Successfully swapped the action slot to ${targetValue}. `);
+								await displayActionSlot(true);
+								setTimeout(() => {
+									actionStatusElement.className = "content status statusHidden informationColor";
+									actionStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the action status. ");
+									releaseLock("action", "swapActionSlotTo");
+								}, defaultDisplayTime);
+							}
+							else
+							{
+								actionStatusElement.innerHTML = `<b>[Error]</b> Failed to swap the action slot to ${targetValue}. `
+								actionStatusElement.className = "content status statusShown errorColor";
+								console.error(`[Error] Failed to update the action slot to ${targetValue} due to the following exception. `, resultObject);
+								setTimeout(() => {
+									actionStatusElement.className = "content status statusHidden informationColor";
+									actionStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the action status. ");
+									releaseLock("action", "swapActionSlotTo");
+								}, defaultDisplayTime);
+							}
 						}
-						else
+						catch (exception)
 						{
-							actionStatusElement.innerHTML = `<b>Error</b>: Failed to swap the action slot to ${targetValue}. `
-							actionStatusElement.className = "content status statusShown errorColor";
-							console.error(`Error: Failed to update the action slot to ${targetValue} due to the following exception. `, resultObject);
+							actionStatusElement.innerHTML = `<b>[Fatal]</b> Failed to swap the action slot to ${targetValue} due to unknown exceptions. `;
+							actionStatusElement.className = "content status statusShown fatalColor";
+							console.error(`[Fatal] Failed to swap the action slot to ${targetValue} due to the following exception. \n`, exception);
 							setTimeout(() => {
 								actionStatusElement.className = "content status statusHidden informationColor";
 								actionStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the action status. ");
-								isOperatingActionSlot = false;
-								console.debug("Debug: ``swapActionSlotTo: isOperatingActionSlot = false;``");
+								console.debug("[Debug] Successfully hid the action status. ");
+								releaseLock("action", "swapActionSlotTo");
 							}, defaultDisplayTime);
 						}
 					}
 					else
 					{
-						actionStatusElement.innerHTML = "<b>Warning</b>: Skipped swapping the action slot due to the invalid parameter passed. ";
+						actionStatusElement.innerHTML = "<b>[Warning]</b> Skipped swapping the action slot due to the invalid parameter passed. ";
 						actionStatusElement.className = "content status statusShown warningColor";
-						console.warn("Warning: Failed to update the action slot due to the invalid parameter passed. ");
+						console.warn("[Warning] Failed to update the action slot due to the invalid parameter passed. ");
 						setTimeout(() => {
 							actionStatusElement.className = "content status statusHidden informationColor";
 							actionStatusElement.innerHTML = "";
-							console.debug("Debug: Successfully hid the action status. ");
-							isOperatingActionSlot = false;
-							console.debug("Debug: ``swapActionSlotTo: isOperatingActionSlot = false;``");
+							console.debug("[Debug] Successfully hid the action status. ");
+							releaseLock("action", "swapActionSlotTo");
 						}, defaultDisplayTime);
 					}
 				else
 				{
-					actionStatusElement.innerHTML = `<b>Fatal</b>: Failed to swap the action slot to ${targetValue} due to the undefined shell execution function. `
+					actionStatusElement.innerHTML = `<b>[Fatal]</b> Failed to swap the action slot to ${targetValue} due to the undefined shell execution function. `
 					actionStatusElement.className = "content status statusShown fatalColor";
-					console.error(`Fatal: Failed to swap the action slot to ${targetValue} due to the undefined shell execution function. `);
-					isOperatingActionSlot = false;
-					console.debug("Debug: ``swapActionSlotTo: isOperatingActionSlot = false;``");
+					console.error(`[Fatal] Failed to swap the action slot to ${targetValue} due to the undefined shell execution function. `);
+					releaseLock("action", "swapActionSlotTo");
 					setTimeout(() => {
 						actionStatusElement.className = "content status statusHidden informationColor";
 						actionStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the action status. ");
+						console.debug("[Debug] Successfully hid the action status. ");
 					}, defaultDisplayTime);
 				}
-				displayActionSlot();
 			}
 			async function fetchScript()
 			{
-				if (isOperatingActionSlot)
-				{
-					console.debug("Debug: ``fetchScript: true === isOperatingActionSlot;``");
+				if (!acquireLock("action", "fetchScript"))
 					return;
-				}
-				isOperatingActionSlot = true;
-				console.debug("Debug: ``fetchScript: isOperatingActionSlot = true;``");
 				
 				/* Get the selected script from the dropdown */
 				const selectedScriptRaw = document.getElementById("actionSelection").value;
@@ -504,13 +626,13 @@
 				{
 					actionStatusElement.innerHTML = `Please wait while fetching the \`\`${selectedScriptName}.sh\`\`. `;
 					actionStatusElement.className = "content status statusShown loadingColor";
-					console.log(`Info: Please wait while fetching the \`\`${selectedScriptName}.sh\`\`. `);
+					console.log(`[Info] Please wait while fetching the \`\`${selectedScriptName}.sh\`\`. `);
 				}
 				else
 				{
-					actionStatusElement.innerHTML = "<b>Warning</b>: Fetching the \`\`${selectedScriptName}.sh\`\` located outside the dropdown. ";
+					actionStatusElement.innerHTML = `<b>[Warning]</b> Fetching the \`\`${selectedScriptName}.sh\`\` located outside the dropdown. `;
 					actionStatusElement.className = "content status statusShown warningColor";
-					console.warn(`Warning: Fetching an script located outside the dropdown. `);
+					console.warn(`[Warning] Fetching an script located outside the dropdown. `);
 				}
 				const remoteScriptDigestURL = `${remoteModuleURL}/${selectedScriptName}.sh.sha512`;
 				const remoteScriptContentURL = `${remoteModuleURL}/${selectedScriptName}.sh`;
@@ -526,10 +648,10 @@
 					}
 					catch (e) {}
 					if (null === scriptDigestResponse)
-						throw new Error(`Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unreachable networks to GitHub when fetching the script digest. `);
+						throw new Error(`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unreachable networks to GitHub when fetching the script digest. `);
 					else if (!scriptDigestResponse.ok)
 						throw new Error(
-							`Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the HTTP ${scriptDigestResponse.status} signal when fetching the script digest. `
+							`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the HTTP ${scriptDigestResponse.status} signal when fetching the script digest. `
 						);
 					const expectedScriptDigest = (await scriptDigestResponse.text()).trim().toLowerCase();
 					
@@ -541,10 +663,10 @@
 					}
 					catch (e) {}
 					if (null === scriptContentResponse)
-						throw new Error(`Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unreachable networks to GitHub when fetching the script content. `);
+						throw new Error(`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unreachable networks to GitHub when fetching the script content. `);
 					else if (!scriptContentResponse.ok)
 						throw new Error(
-							`Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the HTTP ${scriptContentResponse.status} signal when fetching the script content. `
+							`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the HTTP ${scriptContentResponse.status} signal when fetching the script content. `
 						);
 					const scriptContent = await scriptContentResponse.text();
 					
@@ -555,56 +677,37 @@
 					const hashArray = Array.from(new Uint8Array(hashBuffer));
 					const actualDigest = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
 					if (actualDigest !== expectedScriptDigest)
-						throw new Error("Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the mismatched digest. ");
+						throw new Error(`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the mismatched digest. `);
 					
-					/* Write to local script via the shell execution */
+					/* Write to the local script via the shell execution */
 					if ("function" !== typeof execute)
-						throw new Error("Fatal: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the undefined shell execution function. ");
-					const base64 = btoa(unescape(encodeURIComponent(scriptContent)));
-					const resultObject = await execute(`echo "${base64}" | base64 -d > "${localScriptFilePath}" && chmod 544 "${localScriptFilePath}"`);
-					if (
-						(
-							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-						) || ("string" === typeof resultObject && !resultObject)
-					)
-					{
-						
-					}
-					else
-						throw new Error("Error: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to failures in writing. ");
+						throw new Error(`[Fatal] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to the undefined shell execution function. `);
+					const scriptContentBase64 = arrayBufferToBase64(data);
+					if (!(await writeBase64File(localScriptFilePath, scriptContentBase64, executionPermission)))
+						throw new Error(`[Error] Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to failures in writing. `);
 					
 					/* Release the success signal */
 					actionStatusElement.innerHTML = `Successfully fetched the \`\`${selectedScriptName}.sh\`\` from GitHub. `;
 					actionStatusElement.className = "content status statusShown informationColor";
-					console.log(`Info: Successfully fetched the \`\`${selectedScriptName}.sh\`\` from GitHub. `);
+					console.log(`[Info] Successfully fetched the \`\`${selectedScriptName}.sh\`\` from GitHub. `);
 					setTimeout(() => {
 						actionStatusElement.className = "content status statusHidden informationColor";
 						actionStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the action status. ");
-						isOperatingActionSlot = false;
-						console.debug("Debug: ``fetchScript: isOperatingActionSlot = false;``");
+						console.debug("[Debug] Successfully hid the action status. ");
+						releaseLock("action", "fetchScript");
 					}, defaultDisplayTime);
 				}
 				catch (exception)
 				{
-					let formattedMessage = "<b>Fatal</b>: Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unknown exceptions. ";
-					if ("string" === typeof exception.message && exception.message.includes(":"))
-					{
-							const colonIndex = exception.message.indexOf(":");
-							const beforeColon = exception.message.substring(0, colonIndex);
-							const afterColon = exception.message.substring(colonIndex);
-							formattedMessage = `<b>${beforeColon}</b>${afterColon}`;
-					}
-					actionStatusElement.innerHTML = formattedMessage;
-					actionStatusElement.className = "content status statusShown fatalColor";
-					console.error(exception.message);
+					const statusInfo = formatStatusException(exception, `<b>[Fatal]</b> Failed to fetch the \`\`${selectedScriptName}.sh\`\` due to unknown exceptions. `);
+					actionStatusElement.innerHTML = statusInfo.html;
+					actionStatusElement.className = `content status statusShown ${statusInfo.colorClass}`;
+					console.error(exception && exception.message ? exception.message : exception);
 					setTimeout(() => {
-							actionStatusElement.className = "content status statusHidden informationColor";
-							actionStatusElement.innerHTML = "";
-							console.debug("Debug: Successfully hid the action status. ");
-							isOperatingActionSlot = false;
-							console.debug("Debug: ``fetchScript: isOperatingActionSlot = false;``");
+						actionStatusElement.className = "content status statusHidden informationColor";
+						actionStatusElement.innerHTML = "";
+						console.debug("[Debug] Successfully hid the action status. ");
+						releaseLock("action", "fetchScript");
 					}, defaultDisplayTime);
 				}
 			}
@@ -740,16 +843,11 @@
 					return leafElement;
 				}
 			}
-			function displayDatabase()
+			function displayDatabase(skipLock = false)
 			{
-				if (isOperatingDatabase)
-				{
-					console.debug("Debug: ``displayDatabase: true === isOperatingDatabase;``");
+				if (!skipLock && !acquireLock("database", "displayDatabase"))
 					return;
-				}
-				isOperatingDatabase = true;
-				console.debug("Debug: ``displayDatabase: isOperatingDatabase = true;``");
-				fetch(`./${databaseFileName}`)
+				return fetch(`./${databaseFileName}`)
 					.then(response => response.json())
 					.then(jsonData => {
 						const databaseElement = document.getElementById("databaseTree");
@@ -758,32 +856,27 @@
 						Object.keys(jsonData).forEach(rootKey => {
 							databaseElement.appendChild(renderTree(rootKey, jsonData[rootKey], 0));
 						});
-						console.log("Info: Successfully displayed the database tree. ");
+						console.log("[Info] Successfully displayed the database tree. ");
 					})
 					.catch(error => {
 						const databaseElement = document.getElementById("databaseTree");
-						databaseElement.innerHTML = "<b>Fatal</b>: Cannot fetch or parse the database. ";
+						databaseElement.innerHTML = "<b>[Fatal]</b> Cannot fetch or parse the database. ";
 						databaseElement.className = "content fatalColor";
-						console.error("Fatal: Failed to load the database due to the following exception. \n", error);
+						console.error("[Fatal] Failed to load the database due to the following exception. \n", error);
 					})
-					 .finally(() => {
-						isOperatingDatabase = false;
-						console.debug("Debug: ``displayDatabase: isOperatingDatabase = false;``");
+					.finally(() => {
+						if (!skipLock)
+							releaseLock("database", "displayDatabase");
 					});
 			}
 			async function fetchDatabase()
 			{
-				if (isOperatingDatabase)
-				{
-					console.debug("Debug: ``fetchDatabase: true === isOperatingDatabase;``");
+				if (!acquireLock("database", "fetchDatabase"))
 					return;
-				}
-				isOperatingDatabase = true;
-				console.debug("Debug: ``fetchDatabase: isOperatingDatabase = true;``");
 				const databaseStatusElement = document.getElementById("databaseStatus");
 				databaseStatusElement.innerHTML = "Please wait while fetching the database. ";
 				databaseStatusElement.className = "content status statusShown loadingColor";
-				console.log("Info: Please wait while fetching the database. ");
+				console.log("[Info] Please wait while fetching the database. ");
 				
 				try
 				{
@@ -795,9 +888,9 @@
 					}
 					catch (e) {}
 					if (null === databaseDigestResponse)
-						throw new Error("Error: Failed to fetch the database due to unreachable networks to GitHub when fetching the database digest. ");
+						throw new Error("[Error] Failed to fetch the database due to unreachable networks to GitHub when fetching the database digest. ");
 					else if (!databaseDigestResponse.ok)
-						throw new Error(`Error: Failed to fetch the database due to the HTTP ${databaseDigestResponse.status} signal when fetching the database digest. `);
+						throw new Error(`[Error] Failed to fetch the database due to the HTTP ${databaseDigestResponse.status} signal when fetching the database digest. `);
 					const expectedDatabaseDigest = (await databaseDigestResponse.text()).trim().toLowerCase();
 					
 					/* Fetch the database content */
@@ -808,9 +901,9 @@
 					}
 					catch (e) {}
 					if (null === databaseContentResponse)
-						throw new Error("Error: Failed to fetch the database due to unreachable networks to GitHub when fetching the database content. ");
+						throw new Error("[Error] Failed to fetch the database due to unreachable networks to GitHub when fetching the database content. ");
 					else if (!databaseContentResponse.ok)
-						throw new Error(`Error: Failed to fetch the database due to the HTTP ${databaseContentResponse.status} signal when fetching the database content. `);
+						throw new Error(`[Error] Failed to fetch the database due to the HTTP ${databaseContentResponse.status} signal when fetching the database content. `);
 					const databaseContent = await databaseContentResponse.text();
 					
 					/* Compute the SHA-512 hash value for the database content */
@@ -820,143 +913,127 @@
 					const hashArray = Array.from(new Uint8Array(hashBuffer));
 					const actualDigest = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
 					if (actualDigest !== expectedDatabaseDigest)
-						throw new Error("Error: Failed to fetch the database due to the mismatched digest. ");
+						throw new Error("[Error] Failed to fetch the database due to the mismatched digest. ");
 					
 					/* Write to the local database via the shell execution */
 					if ("function" !== typeof execute)
-						throw new Error("Fatal: Failed to fetch the database due to the undefined shell execution function. ");
-					const base64 = btoa(unescape(encodeURIComponent(databaseContent)));
-					const resultObject = await execute(`echo "${base64}" | base64 -d > "${databaseFilePath}" && chmod 444 "${databaseFilePath}"`);
-					if (
-						(
-							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-						) || ("string" === typeof resultObject && !resultObject)
-					)
-					{
-						
-					}
-					else
-						throw new Error("Error: Failed to fetch the database due to failures in writing. ");
+						throw new Error("[Fatal] Failed to fetch the database due to the undefined shell execution function. ");
+					const databaseContentBase64 = arrayBufferToBase64(data);
+					if (!(await writeBase64File(databaseFilePath, databaseContentBase64, filePermission)))
+						throw new Error("[Error] Failed to fetch the database due to failures in writing. ");
 					
 					/* Release the success signal */
 					databaseStatusElement.innerHTML = "Successfully fetched the database from GitHub. ";
 					databaseStatusElement.className = "content status statusShown informationColor";
-					console.log("Info: Successfully fetched the database from GitHub. ");
+					console.log("[Info] Successfully fetched the database from GitHub. ");
+					
+					/* Refresh the displayed tree */
+					await displayDatabase(true);
+					
 					setTimeout(() => {
 						databaseStatusElement.className = "content status statusHidden informationColor";
 						databaseStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the database status. ");
-						isOperatingDatabase = false;
-						console.debug("Debug: ``fetchDatabase: isOperatingDatabase = false;``");
+						console.debug("[Debug] Successfully hid the database status. ");
+						releaseLock("database", "fetchDatabase");
 					}, defaultDisplayTime);
-					
-					/* Refresh the displayed tree */
-					displayDatabase();
 				}
 				catch (exception)
 				{
-					let formattedMessage = "<b>Fatal</b>: Failed to fetch the database due to unknown exceptions. ";
-					if ("string" === typeof exception.message && exception.message.includes(":"))
-					{
-						const colonIndex = exception.message.indexOf(":");
-						const beforeColon = exception.message.substring(0, colonIndex);
-						const afterColon = exception.message.substring(colonIndex);
-						formattedMessage = `<b>${beforeColon}</b>${afterColon}`;
-					}
-					databaseStatusElement.innerHTML = formattedMessage;
-					databaseStatusElement.className = "content status statusShown fatalColor";
-					console.error(exception.message);
+					const statusInfo = formatStatusException(exception, "<b>[Fatal]</b> Failed to fetch the database due to unknown exceptions. ");
+					databaseStatusElement.innerHTML = statusInfo.html;
+					databaseStatusElement.className = `content status statusShown ${statusInfo.colorClass}`;
+					console.error(exception && exception.message ? exception.message : exception);
 					setTimeout(() => {
 						databaseStatusElement.className = "content status statusHidden informationColor";
 						databaseStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the database status. ");
-						isOperatingDatabase = false;
-						console.debug("Debug: ``fetchDatabase: isOperatingDatabase = false;``");
+						console.debug("[Debug] Successfully hid the database status. ");
+						releaseLock("database", "fetchDatabase");
 					}, defaultDisplayTime);
 				}
 			}
 			
 			async function displayArchitecture()
 			{
+				if (!acquireLock("generator", "displayArchitecture"))
+					return;
 				const generatorSlotElement = document.getElementById("generatorSlot");
-				if ("function" === typeof execute)
+				try
 				{
-					try
+					if ("function" === typeof execute)
 					{
-						const resultObject = await execute("getprop ro.product.cpu.abi");
-						let deviceArchitecture = "";
-						if (
-							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-							&& "string" === typeof resultObject.stdout && resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-						)
-							deviceArchitecture = resultObject.stdout.trim();
-						else if ("string" === typeof resultObject && resultObject)
-							deviceArchitecture = resultObject;
-						if (supportedArchitectures.includes(deviceArchitecture))
+						try
 						{
-							generatorSlotElement.innerHTML = `The architecture of this device is <b>${deviceArchitecture}</b>. `;
-							generatorSlotElement.className = "content informationColor";
-							console.log(`Info: The architecture of this device is ${deviceArchitecture}. `);
-							const generatorSelectionElement = document.getElementById("generatorSelection");
-							generatorSelectionElement.value = deviceArchitecture;
-							console.debug(`Debug: The generator selection element has been set to generator_${generatorSelectionElement.value}. `);
+							const resultObject = await execute("getprop ro.product.cpu.abi");
+							let deviceArchitecture = "";
+							if (
+								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
+								&& "string" === typeof resultObject.stdout && resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
+							)
+								deviceArchitecture = resultObject.stdout.trim();
+							else if ("string" === typeof resultObject && resultObject)
+								deviceArchitecture = resultObject;
+							if (supportedArchitectures.includes(deviceArchitecture))
+							{
+								generatorSlotElement.innerHTML = `The architecture of this device is <b>${deviceArchitecture}</b>. `;
+								generatorSlotElement.className = "content informationColor";
+								console.log(`[Info] The architecture of this device is ${deviceArchitecture}. `);
+								const generatorSelectionElement = document.getElementById("generatorSelection");
+								generatorSelectionElement.value = deviceArchitecture;
+								console.debug(`[Debug] The generator selection element has been set to generator_${generatorSelectionElement.value}. `);
+							}
+							else
+							{
+								generatorSlotElement.innerHTML = "<b>[Warning]</b> The architecture of this device cannot be recognized. ";
+								generatorSlotElement.className = "content warningColor";
+								console.warn("[Warning] The architecture of this device cannot be recognized. ");
+							}
 						}
-						else
+						catch (exception)
 						{
-							generatorSlotElement.innerHTML = "Warning: The architecture of this device cannot be recognized. ";
+							generatorSlotElement.innerHTML = "<b>[Warning]</b> Failed to get the architecture of this device due to unknown exceptions. ";
 							generatorSlotElement.className = "content warningColor";
-							console.warn("Warning: The architecture of this device cannot be recognized. ");
+							console.warn("[Warning] Failed to get the architecture of this device due to the following exception. \n", exception);
 						}
 					}
-					catch (exception)
+					else
 					{
-						generatorSlotElement.innerHTML = "Warning: Failed to get the architecture of this device due to unknown exceptions. ";
+						generatorSlotElement.innerHTML = "<b>[Warning]</b> Failed to get the architecture of this device due to the undefined shell execution function. ";
 						generatorSlotElement.className = "content warningColor";
-						console.warn("Warning: Failed to get the architecture of this device due to the following exception. \n", exception);
+						console.warn("[Warning] Failed to get the architecture of this device due to the undefined shell execution function. ");
 					}
 				}
-				else
+				finally
 				{
-					generatorSlotElement.innerHTML = "Warning: Failed to get the architecture of this device due to the undefined shell execution function. ";
-					generatorSlotElement.className = "content warningColor";
-					console.warn("Warning: Failed to get the architecture of this device due to the undefined shell execution function. ");
+					releaseLock("generator", "displayArchitecture");
 				}
 			}
 			async function fetchGenerator()
 			{
-				if (isOperatingGenerator)
-				{
-					console.debug("Debug: ``fetchGenerator: true === isOperatingGenerator;``");
+				if (!acquireLock("generator", "fetchGenerator"))
 					return;
-				}
-				isOperatingGenerator = true;
-				console.debug("Debug: ``fetchGenerator: isOperatingGenerator = true;``");
 				const rawSelectedGeneratorArchitecture = document.getElementById("generatorSelection").value;
 				const selectedGeneratorArchitecture = "string" === typeof rawSelectedGeneratorArchitecture ? rawSelectedGeneratorArchitecture.trim() : "";
 				const generatorStatusElement = document.getElementById("generatorStatus");
 				if (!supportedArchitectures.includes(selectedGeneratorArchitecture))
 				{
-					generatorStatusElement.innerHTML = "Error: An invalid generator architecture is selected. ";
+					generatorStatusElement.innerHTML = "<b>[Error]</b> An invalid generator architecture is selected. ";
 					generatorStatusElement.className = "content status statusShown errorColor";
-					console.error("Error: An invalid generator architecture is selected. ");
+					console.error("[Error] An invalid generator architecture is selected. ");
 					setTimeout(() => {
 						generatorStatusElement.className = "content status statusHidden informationColor";
 						generatorStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the generator status. ");
-						isOperatingGenerator = false;
-						console.debug("Debug: ``fetchGenerator: isOperatingGenerator = false;``");
+						console.debug("[Debug] Successfully hid the generator status. ");
+						releaseLock("generator", "fetchGenerator");
 					}, defaultDisplayTime);
 					return;
 				}
 				const generatorFileName = `generate_${selectedGeneratorArchitecture}`;
 				const remoteGeneratorDigestURL = `${remoteGeneratorsURL}/${generatorFileName}.sha512`;
-				const remoteGeneratorContentURL = `${remoteGeneratorsURL}/${generatorFileName}`;
+				const remoteGeneratorBinaryURL = `${remoteGeneratorsURL}/${generatorFileName}`;
 				const localGeneratorFilePath = `${generatorDirectoryPath}/${generatorFileName}`;
-				const localGeneratorTemporaryFilePath = `${localGeneratorFilePath}.tmp`;
 				generatorStatusElement.innerHTML = `Please wait while fetching the \`\`${generatorFileName}\`\`. `;
 				generatorStatusElement.className = "content status statusShown loadingColor";
-				console.log(`Info: Please wait while fetching the \`\`${generatorFileName}\`\`. `);
+				console.log(`[Info] Please wait while fetching the \`\`${generatorFileName}\`\`. `);
 				
 				try
 				{
@@ -968,287 +1045,294 @@
 					}
 					catch (e) {}
 					if (null === generatorDigestResponse)
-						throw new Error(`Error: Failed to fetch the \`\`${generatorFileName}\`\` due to unreachable networks to GitHub when fetching the generator digest. `);
+						throw new Error(`[Error] Failed to fetch the \`\`${generatorFileName}\`\` due to unreachable networks to GitHub when fetching the generator digest. `);
 					else if (!generatorDigestResponse.ok)
 						throw new Error(
-							`Error: Failed to fetch the \`\`${generatorFileName}\`\` due to the HTTP ${generatorDigestResponse.status} signal when fetching the generator digest. `
+							`[Error] Failed to fetch the \`\`${generatorFileName}\`\` due to the HTTP ${generatorDigestResponse.status} signal when fetching the generator digest. `
 						);
 					const expectedGeneratorDigest = (await generatorDigestResponse.text()).trim().toLowerCase();
 					
+					/* Fetch the generator binary */
+					let generatorBinaryResponse = null;
+					try
+					{
+						generatorBinaryResponse = await fetch(remoteGeneratorBinaryURL);
+					}
+					catch (e) {}
+					if (null === generatorBinaryResponse)
+						throw new Error(`[Error] Failed to fetch the \`\`${generatorFileName}\`\` due to unreachable networks to GitHub when fetching the generator binary. `);
+					else if (!generatorBinaryResponse.ok)
+						throw new Error(
+							`[Error] Failed to fetch the \`\`${generatorFileName}\`\` due to the HTTP ${generatorBinaryResponse.status} signal when fetching the generator binary. `
+						);
+					const generatorBinary = await generatorBinaryResponse.arrayBuffer();
+					
+					/* Compute the SHA-512 hash value for the generator binary */
+					const hashBuffer = await crypto.subtle.digest("SHA-512", generatorBinary);
+					const hashArray = Array.from(new Uint8Array(hashBuffer));
+					const actualDigest = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
+					if (actualDigest !== expectedGeneratorDigest)
+						throw new Error("[Error] Failed to fetch the generator due to the mismatched digest. ");
+					
 					/* Write to the local generator via the shell execution */
 					if ("function" !== typeof execute)
-						throw new Error(`Fatal: Failed to fetch the \`\`${generatorFileName}\`\` due to the undefined shell execution function. `);
-					const resultObject = await execute(
-						`rm -f "${localGeneratorTemporaryFilePath}" && mkdir -p "${generatorDirectoryPath}" `
-						+ `&& curl -sSfL --connect-timeout 10 -m 50 "${remoteGeneratorContentURL}" -o "${localGeneratorTemporaryFilePath}" `
-						+ `&& chmod 755 "${localGeneratorTemporaryFilePath}" `
-						+ `&& test "$(sha512sum "${localGeneratorTemporaryFilePath}" | cut -d " " -f1)" = "${expectedGeneratorDigest}" `
-						+ `&& mv -f "${localGeneratorTemporaryFilePath}" "${localGeneratorFilePath}"`
-					);
-					if (
-						(
-							"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-							&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-						) || ("string" === typeof resultObject && !resultObject)
-					)
-					{
-						
-					}
-					else
-						throw new Error(`Error: Failed to fetch the \`\`${generatorFileName}\`\` due to failures in writing or verifying. `);
+						throw new Error(`[Fatal] Failed to fetch the \`\`${generatorFileName}\`\` due to the undefined shell execution function. `);
+					const generatorBinaryBase64 = arrayBufferToBase64(generatorBinary);
+					if (!(await writeBase64File(localGeneratorFilePath, generatorBinaryBase64, filePermission)))
+						throw new Error("[Error] Failed to fetch the generator due to failures in writing. ");
 					
 					/* Release the success signal */
 					generatorStatusElement.innerHTML = `Successfully fetched the \`\`${generatorFileName}\`\` from GitHub. `;
 					generatorStatusElement.className = "content status statusShown informationColor";
-					console.log(`Info: Successfully fetched the \`\`${generatorFileName}\`\` from GitHub. `);
+					console.log(`[Info] Successfully fetched the \`\`${generatorFileName}\`\` from GitHub. `);
 					setTimeout(() => {
 						generatorStatusElement.className = "content status statusHidden informationColor";
 						generatorStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the generator status. ");
-						isOperatingGenerator = false;
-						console.debug("Debug: ``fetchGenerator: isOperatingGenerator = false;``");
+						console.debug("[Debug] Successfully hid the generator status. ");
+						releaseLock("generator", "fetchGenerator");
 					}, defaultDisplayTime);
 				}
 				catch (exception)
 				{
-					let formattedMessage = `<b>Fatal</b>: Failed to fetch the \`\`${generatorFileName}\`\` due to unknown exceptions. `;
-					if ("string" === typeof exception.message && exception.message.includes(":"))
-					{
-						const colonIndex = exception.message.indexOf(":");
-						const beforeColon = exception.message.substring(0, colonIndex);
-						const afterColon = exception.message.substring(colonIndex);
-						formattedMessage = `<b>${beforeColon}</b>${afterColon}`;
-					}
-					generatorStatusElement.innerHTML = formattedMessage;
-					generatorStatusElement.className = "content status statusShown fatalColor";
-					console.error(exception.message);
+					const statusInfo = formatStatusException(exception, `<b>[Fatal]</b> Failed to fetch the \`\`${generatorFileName}\`\` due to unknown exceptions. `);
+					generatorStatusElement.innerHTML = statusInfo.html;
+					generatorStatusElement.className = `content status statusShown ${statusInfo.colorClass}`;
+					console.error(exception && exception.message ? exception.message : exception);
 					setTimeout(() => {
 						generatorStatusElement.className = "content status statusHidden informationColor";
 						generatorStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the generator status. ");
-						isOperatingGenerator = false;
-						console.debug("Debug: ``fetchGenerator: isOperatingGenerator = false;``");
+						console.debug("[Debug] Successfully hid the generator status. ");
+						releaseLock("generator", "fetchGenerator");
 					}, defaultDisplayTime);
 				}
 			}
 			
-			function pick(accept)
+			function pick(pickerId = "filePicker", accept = "*/*")
 			{
 				return new Promise((resolve, reject) => {
-					const input = document.getElementById("filePicker");
+					const input = document.getElementById(pickerId);
 					if (!input) {
-						reject(new Error("Failed to find an input controller. "));
+						reject(new Error(`Failed to find the input controller ${JSON.stringify(pickerId)}. `));
 						return;
 					}
 					let settled = false;
-					let focusTimer = null;
+					let fallbackTimer = null;
+					let pointerArmedTimer = null;
 					const finish = (file) => {
 						if (settled)
 							return;
 						settled = true;
-						clearTimeout(focusTimer);
+						clearTimeout(fallbackTimer);
+						clearTimeout(pointerArmedTimer);
 						input.removeEventListener("change", onChange);
-						window.removeEventListener("focus", onWindowFocus);
+						input.removeEventListener("cancel", onCancel);
+						window.removeEventListener("focus", onReturn);
+						document.removeEventListener("visibilitychange", onVisibilityChange);
+						window.removeEventListener("pointerdown", onPointerDown, true);
 						resolve(file || null);
 					};
 					const onChange = () => {
 						const file = input.files && input.files[0];
 						finish(file || null);
 					};
-					const onWindowFocus = () => {
-						clearTimeout(focusTimer);
-						focusTimer = setTimeout(() => {
+					const onCancel = () => {
+						finish(null);
+					};
+					const onReturn = () => {
+						clearTimeout(fallbackTimer);
+						fallbackTimer = setTimeout(() => {
+							if ("hidden" === document.visibilityState)
+								return;
 							const file = input.files && input.files[0];
 							finish(file || null);
-						}, 300);
+						}, 500);
+					};
+					const onVisibilityChange = () => {
+						if ("visible" === document.visibilityState)
+							onReturn();
+					};
+					const onPointerDown = (event) => {
+						if (event.target === input)
+							return;
+						const file = input.files && input.files[0];
+						finish(file || null);
 					};
 					input.value = "";
 					input.multiple = false;
 					input.accept = accept || "*/*";
 					input.addEventListener("change", onChange, { once: true });
-					window.addEventListener("focus", onWindowFocus, { once: true });
+					input.addEventListener("cancel", onCancel, { once: true });
+					window.addEventListener("focus", onReturn);
+					document.addEventListener("visibilitychange", onVisibilityChange);
+					pointerArmedTimer = setTimeout(() => {
+						if (!settled)
+							window.addEventListener("pointerdown", onPointerDown, true);
+					}, 300);
 					input.click();
 				});
 			}
-			function arrayBufferToBase64(buffer)
-			{
-				const bytes = new Uint8Array(buffer);
-				const chunkSize = 0x8000;
-				let binary = "";
-				for (let i = 0; i < bytes.length; i += chunkSize)
-				{
-					const chunk = bytes.subarray(i, i + chunkSize);
-					binary += String.fromCharCode.apply(null, chunk);
-				}
-				return btoa(binary);
-			}
 			async function importKeybox()
 			{
-				if (isOperatingImporter)
-				{
-					console.debug("Debug: ``importKeybox: true === isOperatingImporter;``");
+				if (!acquireLock("importer", "importKeybox"))
 					return;
-				}
-				isOperatingImporter = true;
-				console.debug("Debug: ``importKeybox: isOperatingImporter = true;``");
 				const targetKeyboxFilePathCount = targetKeyboxFilePaths.length;
 				const importerStatusElement = document.getElementById("importerStatus");
 				if ("function" === typeof execute)
 				{
-					const sourceKeyboxFile = await pick("text/xml");
-					if (
-						sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
-						&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
-					)
+					try
 					{
-						const arrayBuffer = await sourceKeyboxFile.arrayBuffer();
-						const base64Data = arrayBufferToBase64(arrayBuffer);
-						let keyboxImportingFlag = true;
-						for (let targetKeyboxFilePath of targetKeyboxFilePaths)
+						const sourceKeyboxFile = await pick("keyboxPicker", ".xml,text/xml,application/xml");
+						if (
+							sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
+							&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
+						)
 						{
-							const resultObject = await execute(
-								`mkdir -p "$(dirname "${targetKeyboxFilePath}")" && rm -f "${targetKeyboxFilePath}" `
-								+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetKeyboxFilePath}" && chmod 444 "${targetKeyboxFilePath}"`
-							);
-							if (
-								(
-									"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-									&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-								) || ("string" === typeof resultObject && !resultObject)
-							)
+							const arrayBuffer = await sourceKeyboxFile.arrayBuffer();
+							const base64Data = arrayBufferToBase64(arrayBuffer);
+							let keyboxImportingFlag = true;
+							for (let targetKeyboxFilePath of targetKeyboxFilePaths)
 							{
-								
+								if (!(await writeBase64File(targetKeyboxFilePath, base64Data, filePermission)))
+									keyboxImportingFlag = false;
+							}
+							if (keyboxImportingFlag)
+							{
+								importerStatusElement.innerHTML = `Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+								importerStatusElement.className = "content status statusShown informationColor";
+								console.log(`[Info] Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the importer status. ");
+									releaseLock("importer", "importKeybox");
+								}, defaultDisplayTime);
 							}
 							else
-								keyboxImportingFlag = false;
-						}
-						if (keyboxImportingFlag)
-						{
-							importerStatusElement.innerHTML = `Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
-							importerStatusElement.className = "content status statusShown informationColor";
-							console.log(`Info: Successfully imported the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							{
+								importerStatusElement.innerHTML = `<b>[Error]</b> Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
+								importerStatusElement.className = "content status statusShown errorColor";
+								console.error(`[Error] Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the importer status. ");
+									releaseLock("importer", "importKeybox");
+								}, defaultDisplayTime);
+							}
 						}
 						else
 						{
-							importerStatusElement.innerHTML = `<b>Error</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `;
-							importerStatusElement.className = "content status statusShown errorColor";
-							console.error(`Error: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							console.debug(`[Debug] Skipped importing the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
+							releaseLock("importer", "importKeybox");
 						}
 					}
-					else
+					catch (exception)
 					{
-						console.debug(`Debug: Skipped importing the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s). `);
-						isOperatingImporter = false;
-						console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+						importerStatusElement.innerHTML = `<b>[Fatal]</b> Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to unknown exceptions. `;
+						importerStatusElement.className = "content status statusShown fatalColor";
+						console.error(`[Fatal] Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the following exception. \n`, exception);
+						setTimeout(() => {
+							importerStatusElement.className = "content status statusHidden informationColor";
+							importerStatusElement.innerHTML = "";
+							console.debug("[Debug] Successfully hid the importer status. ");
+							releaseLock("importer", "importKeybox");
+						}, defaultDisplayTime);
 					}
 				}
 				else
 				{
 					importerStatusElement.innerHTML = (
-						`<b>Fatal</b>: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `
+						`<b>[Fatal]</b> Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `
 					);
 					importerStatusElement.className = "content status statusShown fatalColor";
-					console.error(`Fatal: Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `);
-					isOperatingImporter = false;
-					console.debug("Debug: ``importKeybox: isOperatingImporter = false;``");
+					console.error(`[Fatal] Failed to import the keybox XML file to the ${targetKeyboxFilePathCount} target file path(s) due to the undefined shell execution function. `);
+					releaseLock("importer", "importKeybox");
 					setTimeout(() => {
 						importerStatusElement.className = "content status statusHidden informationColor";
 						importerStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the importer status. ");
+						console.debug("[Debug] Successfully hid the importer status. ");
 					}, defaultDisplayTime);
 				}
 			}
 			async function importSUSFS()
 			{
-				if (isOperatingImporter)
-				{
-					console.debug("Debug: ``importSUSFS: true === isOperatingImporter;``");
+				if (!acquireLock("importer", "importSUSFS"))
 					return;
-				}
-				isOperatingImporter = true;
-				console.debug("Debug: ``importSUSFS: isOperatingImporter = true;``");
 				const importerStatusElement = document.getElementById("importerStatus");
 				if ("function" === typeof execute)
 				{
-					const sourceSUSFSFile = await pick("*/*");
-					if (sourceSUSFSFile && "function" === typeof sourceSUSFSFile.arrayBuffer && sourceSUSFSFile.size > 0 && sourceSUSFSFile.name && sourceSUSFSFile.name.endsWith(".ko"))
+					try
 					{
-						const arrayBuffer = await sourceSUSFSFile.arrayBuffer();
-						const base64Data = arrayBufferToBase64(arrayBuffer);
-						const targetSUSFSFilePath = targetSUSFSDirectoryPath + "/" + sourceSUSFSFile.name;
-						const resultObject = await execute(
-							`mkdir -p "${targetSUSFSDirectoryPath}" && rm -f "${targetSUSFSFilePath}" `
-							+ `&& printf '%s' '${base64Data}' | base64 -d > "${targetSUSFSFilePath}" && chmod 444 "${targetSUSFSFilePath}"`
-						);
-						if (
-							(
-								"object" === typeof resultObject && resultObject && "number" === typeof resultObject.errno && 0 === resultObject.errno
-								&& "string" === typeof resultObject.stdout && !resultObject.stdout && "string" === typeof resultObject.stderr && !resultObject.stderr
-							) || ("string" === typeof resultObject && !resultObject)
-						)
+						const sourceSUSFSFile = await pick("susfsPicker", "*/*");
+						const hasUnsafeSUSFSName = !sourceSUSFSFile || "string" !== typeof sourceSUSFSFile.name
+							|| sourceSUSFSFile.name.includes("/") || sourceSUSFSFile.name.includes("\\")
+							|| sourceSUSFSFile.name.includes("\0") || sourceSUSFSFile.name.includes("..");
+						if (sourceSUSFSFile && "function" === typeof sourceSUSFSFile.arrayBuffer && sourceSUSFSFile.size > 0 && !hasUnsafeSUSFSName && sourceSUSFSFile.name.endsWith(".ko"))
 						{
-							importerStatusElement.innerHTML = "Successfully imported the SUSFS KO file. ";
-							importerStatusElement.className = "content status statusShown informationColor";
-							console.log("Info: Successfully imported the SUSFS KO file. ");
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							const arrayBuffer = await sourceSUSFSFile.arrayBuffer();
+							const base64Data = arrayBufferToBase64(arrayBuffer);
+							const targetSUSFSFilePath = `${targetSUSFSDirectoryPath}/${sourceSUSFSFile.name}`;
+							if (await writeBase64File(targetSUSFSFilePath, base64Data, filePermission))
+							{
+								importerStatusElement.innerHTML = "Successfully imported the SUSFS KO file. ";
+								importerStatusElement.className = "content status statusShown informationColor";
+								console.log("[Info] Successfully imported the SUSFS KO file. ");
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the importer status. ");
+									releaseLock("importer", "importSUSFS");
+								}, defaultDisplayTime);
+							}
+							else
+							{
+								importerStatusElement.innerHTML = "<b>[Error]</b> Failed to import the SUSFS KO file. ";
+								importerStatusElement.className = "content status statusShown errorColor";
+								console.error("[Error] Failed to import the SUSFS KO file due to failures in writing. ");
+								setTimeout(() => {
+									importerStatusElement.className = "content status statusHidden informationColor";
+									importerStatusElement.innerHTML = "";
+									console.debug("[Debug] Successfully hid the importer status. ");
+									releaseLock("importer", "importSUSFS");
+								}, defaultDisplayTime);
+							}
 						}
 						else
 						{
-							importerStatusElement.innerHTML = "<b>Error</b>: Failed to import the SUSFS KO file. ";
-							importerStatusElement.className = "content status statusShown errorColor";
-							console.error("Error: Failed to import the SUSFS KO file due to the following exception. ", resultObject);
-							setTimeout(() => {
-								importerStatusElement.className = "content status statusHidden informationColor";
-								importerStatusElement.innerHTML = "";
-								console.debug("Debug: Successfully hid the importer status. ");
-								isOperatingImporter = false;
-								console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
-							}, defaultDisplayTime);
+							console.debug(`[Debug] Skipped importing the SUSFS KO file. `);
+							releaseLock("importer", "importSUSFS");
 						}
 					}
-					else
+					catch (exception)
 					{
-						console.debug(`Debug: Skipped importing the SUSFS KO file. `);
-						isOperatingImporter = false;
-						console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+						importerStatusElement.innerHTML = "<b>[Fatal]</b> Failed to import the SUSFS KO file due to unknown exceptions. ";
+						importerStatusElement.className = "content status statusShown fatalColor";
+						console.error("[Fatal] Failed to import the SUSFS KO file due to the following exception. \n", exception);
+						setTimeout(() => {
+							importerStatusElement.className = "content status statusHidden informationColor";
+							importerStatusElement.innerHTML = "";
+							console.debug("[Debug] Successfully hid the importer status. ");
+							releaseLock("importer", "importSUSFS");
+						}, defaultDisplayTime);
 					}
 				}
 				else
 				{
-					importerStatusElement.innerHTML = "<b>Fatal</b>: Failed to import the SUSFS KO file due to the undefined shell execution function. ";
+					importerStatusElement.innerHTML = "<b>[Fatal]</b> Failed to import the SUSFS KO file due to the undefined shell execution function. ";
 					importerStatusElement.className = "content status statusShown fatalColor";
-					console.error("Fatal: Failed to import the SUSFS KO file due to the undefined shell execution function. ");
-					isOperatingImporter = false;
-					console.debug("Debug: ``importSUSFS: isOperatingImporter = false;``");
+					console.error("[Fatal] Failed to import the SUSFS KO file due to the undefined shell execution function. ");
+					releaseLock("importer", "importSUSFS");
 					setTimeout(() => {
 						importerStatusElement.className = "content status statusHidden informationColor";
 						importerStatusElement.innerHTML = "";
-						console.debug("Debug: Successfully hid the importer status. ");
+						console.debug("[Debug] Successfully hid the importer status. ");
 					}, defaultDisplayTime);
 				}
 			}
 			
 			const moduleId = "bypasser";
+			const filePermission = "400";
+			const executionPermission = "500";
 			const moduleDirectoryPath = `/data/adb/modules/${moduleId}`;
 			const webrootDirectoryPath = `${moduleDirectoryPath}/webroot`;
 			const actionSlotFileName = "action.prop";
@@ -1266,10 +1350,7 @@
 			const targetSUSFSDirectoryPath = "/data/adb/loader";
 			
 			const execute = locateExecutionFunction();
-			let isOperatingActionSlot = false;
-			let isOperatingDatabase = false;
-			let isOperatingGenerator = false;
-			let isOperatingImporter = false;
+			let locks = { "action":false, "database":false, "generator":false, "importer":false };
 			displayActionSlot();
 			displayDatabase();
 			displayArchitecture();

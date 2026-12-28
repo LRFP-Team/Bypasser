@@ -24,7 +24,6 @@ then
 		if [[ -n "${cppSourceFileName}" && "${cppSourceFileName}" != *.cpp ]];
 		then
 			cppSourceFileName="${cppSourceFileName}.cpp"
-			cppSourceFilePath="${cppSourceFilePath}.cpp"
 		fi
 		cppSourceFilePath="${CPP_SOURCE_DIRECTORY_PATH}/${cppSourceFileName}"
 		if [[ "${cppSourceFileName}" != */* && "${cppSourceFileName}" == *.cpp && -f "${cppSourceFilePath}" ]];

@@ -1,227 +1,289 @@
-#!/usr/bin/env bash
-# Module (11--12) #
+#!/bin/sh
+
+# Module (0q00?) #
 readonly EXIT_SUCCESS=0
 readonly EXIT_FAILURE=1
-readonly moduleName="Bypasser"
-readonly moduleID="bypasser"
-readonly moduleVersion="$(date +%Y%m%d%H)"
-readonly moduleDirectoryPath="$(dirname "$0")"
+readonly EOF=255
+readonly CurrentScriptFileName="build.sh"
+readonly RepositoryDirectoryPermission="755"
+readonly RepositoryWritableFilePermission="644"
+readonly RepositoryReadonlyFilePermission="444"
+readonly RepositoryExecutableFilePermission="744"
+readonly ModuleName="Bypasser"
 
-function setPermissions
+getRepositoryDirectoryPath()
+{
+	if [ -n "${BASH_VERSION}" ];
+	then
+		argument0="${BASH_SOURCE}"
+	else
+		argument0="$0"
+	fi
+	case "${argument0}" in
+		-*)
+			argument0="./${argument0}"
+			;;
+		*)
+			argument0="${argument0}"
+			;;
+	esac
+	logicalRepositoryDirectoryPath="$(CDPATH= cd "$(dirname "${argument0}")" && pwd)"
+	physicalRepositoryDirectoryPath="$(CDPATH= cd "$(dirname "${argument0}")" && pwd -P)"
+	if [ "${logicalRepositoryDirectoryPath}" = "${physicalRepositoryDirectoryPath}" ] && [ "$(basename "${argument0}")" = "${CurrentScriptFileName}" ];
+	then
+		echo "${physicalRepositoryDirectoryPath}"
+		return ${EXIT_SUCCESS}
+	else
+		return ${EXIT_FAILURE}
+	fi
+}
+
+setRepositoryPermissions()
 {
 	returnStatus=${EXIT_SUCCESS}
-	if [[ -n "$(find . -type d -exec chmod 755 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type d -exec chmod "${RepositoryDirectoryPermission}" "{}" \; 2>&1)" ];
 	then
 		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f ! -name "*.sha512" ! -name "LICENSE" ! -name "build.sh" -exec chmod 644 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f ! -name "*.sha512" ! -name "LICENSE" ! -name "build.sh" -exec chmod "${RepositoryWritableFilePermission}" "{}" \; 2>&1)" ];
 	then
 		returnStatus=${EXIT_FAILURE}
 	fi
-	if [[ -n "$(find . -type f -name "*.sha512" -exec chmod 444 {} \; 2>&1)" ]];
+	if [ -n "$(find . -type f -name "*.sha512" -exec chmod "${RepositoryReadonlyFilePermission}" "{}" \; 2>&1)" ];
 	then
 		returnStatus=${EXIT_FAILURE}
 	fi
-	chmod 444 "LICENSE"
-	if [[ $? -ne ${EXIT_SUCCESS} ]];
+	if [ -f "LICENSE" ] && ! chmod "${RepositoryReadonlyFilePermission}" "LICENSE";
 	then
 		returnStatus=${EXIT_FAILURE}
 	fi
-	chmod 744 "build.sh"
-	if [[ $? -ne ${EXIT_SUCCESS} ]];
+	if ! chmod "${RepositoryExecutableFilePermission}" "build.sh";
 	then
 		returnStatus=${EXIT_FAILURE}
 	fi
 	return ${returnStatus}
 }
 
-echo "Welcome to the builder for the ${moduleName} rooting-layer system module! "
-echo "The absolute path to this script is \"$(cd "$(dirname "$0")" && pwd)/$(basename "$0")\". "
-chmod 755 "${moduleDirectoryPath}" && cd "${moduleDirectoryPath}"
-if [[ $? == ${EXIT_SUCCESS} && "$(basename "$(pwd)")" == "${moduleName}" ]];
+if ! repositoryDirectoryPath="$(getRepositoryDirectoryPath 2>/dev/null)";
 then
-	echo "The current working directory is \"$(pwd)\". "
-else
-	echo "The working directory \"$(pwd)\" is unexpected. "
-	exit 11
+	echo "[Fatal] This script is on an unusual path or is executed incorrectly. " >&2
+	exit ${EOF}
 fi
-setPermissions
-if [[ $? -eq ${EXIT_SUCCESS} ]];
+if ! { chmod "${RepositoryDirectoryPermission}" "${repositoryDirectoryPath}" && cd "${repositoryDirectoryPath}"; } >/dev/null 2>&1;
+then
+	echo "[Fatal] The current working directory is \"$(pwd)\", which is unexpected. " >&2
+	exit ${EOF}
+fi
+exitStatus=${EXIT_SUCCESS}
+echo "Welcome to the builder for the ${ModuleName} rooting-layer system module! "
+echo "The absolute path to this script slot is \"${repositoryDirectoryPath}/${CurrentScriptFileName}\". "
+echo "The current working directory is \"$(pwd)\". "
+if setRepositoryPermissions;
 then
 	echo "Successfully set permissions. "
 else
 	echo "Failed to set permissions. "
-	exit 12
+	exit ${EXIT_FAILURE}
 fi
-
-# Check (13--15) #
-readonly currentPattern="readonly currentAB="
-readonly targetPattern="readonly targetAB="
-readonly srcDirectoryPath="src"
-readonly shellAFileName="actionA.sh"
-readonly shellAFilePath="${srcDirectoryPath}/${shellAFileName}"
-readonly shellBFileName="actionB.sh"
-readonly shellBFilePath="${srcDirectoryPath}/${shellBFileName}"
-
-if [[ -z "$(find . -name "build.sh" -exec bash -n {} \; 2>&1)" && -z "$(find . -name "*.sh" ! -name "build.sh" -exec sh -n {} \; 2>&1)" ]];
-then
-	echo "All the scripts successfully passed the local shell syntax check (bash/sh). "
-else
-	echo "Some of the scripts failed to pass the local shell syntax check (bash/sh). "
-	exit 13
-fi
-shellABFlag=${EXIT_SUCCESS}
-[[ "$(grep -F "${currentPattern}" "${shellAFilePath}" | head -n 1)" == "${currentPattern}\"A\"" ]] || shellABFlag=${EXIT_FAILURE}
-[[ "$(grep -F "${targetPattern}" "${shellAFilePath}" | head -n 1)" == "${targetPattern}\"B\"" ]] || shellABFlag=${EXIT_FAILURE}
-[[ "$(grep -F "${currentPattern}" "${shellBFilePath}" | head -n 1)" == "${currentPattern}\"B\"" ]] || shellABFlag=${EXIT_FAILURE}
-[[ "$(grep -F "${targetPattern}" "${shellBFilePath}" | head -n 1)" == "${targetPattern}\"A\"" ]] || shellABFlag=${EXIT_FAILURE}
-if [[ ${EXIT_SUCCESS} -eq ${shellABFlag} ]];
-then
-	echo "Successfully verified the A/B architecture in \"${shellAFilePath}\" and \"${shellBFilePath}\". "
-else
-	echo "Failed to verify the A/B architecture in \"${shellAFilePath}\" and \"${shellBFilePath}\". "
-	exit 14
-fi
-hashA="$(sed "0,/${currentPattern}/{//d;}; 0,/${targetPattern}/{//d;}" "${shellAFilePath}" | sha512sum | cut -d' ' -f1)"
-hashB="$(sed "0,/${currentPattern}/{//d;}; 0,/${targetPattern}/{//d;}" "${shellBFilePath}" | sha512sum | cut -d' ' -f1)"
-if [[ "${hashA}" == "${hashB}" ]];
-then
-	echo "Successfully verified the differences between \"${shellAFilePath}\" and \"${shellBFilePath}\". "
-else
-	echo "Failed to verify the differences between \"${shellAFilePath}\" and \"${shellBFilePath}\". "
-	exit 15
-fi
-
-# Compile (16--17) #
-readonly cppBinaryDirectoryPath="${srcDirectoryPath}/generators"
-readonly readTimeout=10
-readonly cppSourceDirectoryPath="cpp/src"
-readonly cppSourceFileName="generate.cpp"
-readonly cppSourceFilePath="${cppSourceDirectoryPath}/${cppSourceFileName}"
-readonly cppBinaryFileName="generate"
-readonly ARCHITECTURE_COMPILER_MAPPINGS=(
-	"arm64-v8a:aarch64-linux-android21-clang++"
-	"armeabi-v7a:armv7a-linux-androideabi21-clang++"
-	"x86_64:x86_64-linux-android21-clang++"
-	"x86:i686-linux-android21-clang++"
-)
-
-compilationFlag=${EXIT_SUCCESS}
-for entryABI in "${ARCHITECTURE_COMPILER_MAPPINGS[@]}";
+forceCompileFlag="false"
+pushFlag="false"
+parseOptionsFlag="true"
+argCount=$#
+argIndex=0
+while [ "${argIndex}" -lt "${argCount}" ];
 do
-	architecture="${entryABI%:*}"
-	cppBinaryFilePath="${cppBinaryDirectoryPath}/${cppBinaryFileName}_${architecture}"
-	if [[ ! -f "${cppBinaryFilePath}" ]];
+	arg="$1"
+	shift
+	if [ "true" = "${parseOptionsFlag}" ];
 	then
-		compilationFlag=${EXIT_FAILURE}
-	fi
-done
-if [[ ${EXIT_SUCCESS} -eq ${compilationFlag} ]];
-then
-	if [[ -t 0 && -t 1 ]];
-	then
-		read -t ${readTimeout} -p "CPP executable binaries existing, would you like to compile the CPP sources again [yN]? " choice
-		if [[ $? -ne ${EXIT_SUCCESS} ]];
-		then
-			choice="N"
-			echo ""
-		fi
-		case "${choice^^}" in
-			Y|YES|1|T|TRUE)
-				choiceFlag=${EXIT_SUCCESS}
+		case "${arg}" in
+			--)
+				parseOptionsFlag="false"
+				;;
+			[Cc]|/[Cc]|-[Cc]|[Cc][Oo][Mm][Pp][Ii][Ll][Ee]|/[Cc][Oo][Mm][Pp][Ii][Ll][Ee]|--[Cc][Oo][Mm][Pp][Ii][Ll][Ee])
+				forceCompileFlag="true"
+				;;
+			[Pp]|/[Pp]|-[Pp]|[Pp][Uu][Ss][Hh]|/[Pp][Uu][Ss][Hh]|--[Pp][Uu][Ss][Hh])
+				pushFlag="true"
 				;;
 			*)
-				choiceFlag=${EXIT_FAILURE}
+				set -- "$@" "${arg}"
 				;;
 		esac
 	else
-		choiceFlag=${EXIT_SUCCESS}
+		set -- "$@" "${arg}"
 	fi
-else
-	choiceFlag=${EXIT_SUCCESS}
-fi
-if [[ ${EXIT_SUCCESS} -eq ${choiceFlag} ]];
-then
-	mkdir -p "${cppBinaryDirectoryPath}"
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
-	then
-		echo "Successfully prepared the directory \"${cppBinaryDirectoryPath}\". "
-		compilationFlag=${EXIT_SUCCESS}
-		for entryABI in "${ARCHITECTURE_COMPILER_MAPPINGS[@]}";
-		do
-			architecture="${entryABI%:*}"
-			compiler="${entryABI#*:}"
-			cppBinaryFilePath="${cppBinaryDirectoryPath}/${cppBinaryFileName}_${architecture}"
-			compilationOutputs="$("${compiler}" -O3 -Wall -Wextra -Wpedantic -I "${cppSourceDirectoryPath}" "${cppSourceFilePath}" -o "${cppBinaryFilePath}" -static-libstdc++ -fPIE -pie 2>&1)"
-			returnStatus=$?
-			if [[ ${EXIT_SUCCESS} == ${returnStatus} && -z "${compilationOutputs}" && -f "${cppBinaryFilePath}" ]];
+	argIndex=$((argIndex + 1))
+done
+unset parseOptionsFlag argCount argIndex arg
+
+# Check (0q01?) #
+readonly CurrentABString="readonly CurrentAB="
+readonly SrcDirectoryPath="src"
+readonly ShellAFileName="actionA.sh"
+readonly ShellAFilePath="${SrcDirectoryPath}/${ShellAFileName}"
+readonly ShellBFileName="actionB.sh"
+readonly ShellBFilePath="${SrcDirectoryPath}/${ShellBFileName}"
+
+shellCheckFlag=${EXIT_SUCCESS}
+while IFS= read -r shellFilePath;
+do
+	[ -z "${shellFilePath}" ] && continue
+	firstLine="$(head -n 1 "${shellFilePath}" 2>/dev/null)"
+	case "${firstLine}" in
+		*bash*)
+			if command -v bash >/dev/null 2>&1;
 			then
-				echo "Successfully compiled \"${cppSourceFilePath}\" to \"${cppBinaryFilePath}\". "
-			else
-				compilationFlag=${EXIT_FAILURE}
-				if [[ -n "${compilationOutputs}" ]];
+				if ! bash -n "${shellFilePath}";
 				then
-					echo "Failed to compile \"${cppSourceFilePath}\" to \"${cppBinaryFilePath}\", or warnings occurred during the compilation. Details are as follows. "
-					echo "${compilationOutputs}"
-				else
-					echo "Failed to compile \"${cppSourceFilePath}\" to \"${cppBinaryFilePath}\", or warnings occurred during the compilation. "
+					shellCheckFlag=${EXIT_FAILURE}
 				fi
 			fi
-		done
-		if [[ ${EXIT_SUCCESS} -ne ${compilationFlag} ]];
+			;;
+		*)
+			if ! sh -n "${shellFilePath}";
+			then
+				shellCheckFlag=${EXIT_FAILURE}
+			fi
+			;;
+	esac
+done <<EOF
+$(find . -type f -name "*.sh")
+EOF
+if [ "${EXIT_SUCCESS}" -eq "${shellCheckFlag}" ];
+then
+	echo "All the shell scripts successfully passed the local shell syntax check (sh/bash). "
+else
+	echo "One or more of the shell scripts failed to pass the local shell syntax check (sh/bash). "
+	exit 4 # 0q010
+fi
+if [ "$(grep "^${CurrentABString}\"A\"\$" "${ShellAFilePath}" | wc -l)" -eq 1 ] && [ "$(grep "^${CurrentABString}\"B\"\$" "${ShellBFilePath}" | wc -l)" -eq 1 ];
+then
+	echo "Successfully verified the A/B architecture in \"${ShellAFilePath}\" and \"${ShellBFilePath}\". "
+else
+	echo "Failed to verify the A/B architecture in \"${ShellAFilePath}\" and \"${ShellBFilePath}\". "
+	exit 5 # 0q011
+fi
+if [ "$(sed "/${CurrentABString}\"A\"/d" "${ShellAFilePath}" | sha512sum | cut -d ' ' -f1)" = "$(sed "/${CurrentABString}\"B\"/d" "${ShellBFilePath}" | sha512sum | cut -d ' ' -f1)" ];
+then
+	echo "Successfully verified the differences between \"${ShellAFilePath}\" and \"${ShellBFilePath}\". "
+else
+	echo "Failed to verify the differences between \"${ShellAFilePath}\" and \"${ShellBFilePath}\". "
+	exit 6 # 0q012
+fi
+
+# Compile (16--17) #
+readonly CPPBinaryDirectoryPath="${SrcDirectoryPath}/generators"
+readonly CPPBinaryFileName="generate"
+readonly ArchitectureCompilerMappings="arm64-v8a:aarch64-linux-android21-clang++
+armeabi-v7a:armv7a-linux-androideabi21-clang++
+x86_64:x86_64-linux-android21-clang++
+x86:i686-linux-android21-clang++"
+readonly CPPSourceDirectoryPath="cpp/src"
+readonly CPPSourceFileName="generate.cpp"
+readonly CPPSourceFilePath="${CPPSourceDirectoryPath}/${CPPSourceFileName}"
+
+binariesExistFlag=${EXIT_SUCCESS}
+while IFS= read -r entryABI;
+do
+	[ -z "${entryABI}" ] && continue
+	cppBinaryFilePath="${CPPBinaryDirectoryPath}/${CPPBinaryFileName}_${entryABI%%:*}"
+	if [ ! -f "${cppBinaryFilePath}" ];
+	then
+		binariesExistFlag=${EXIT_FAILURE}
+		break
+	fi
+done <<EOF
+${ArchitectureCompilerMappings}
+EOF
+if [ "true" = "${forceCompileFlag}" ] || [ "${EXIT_SUCCESS}" -ne "${binariesExistFlag}" ];
+then
+	choiceFlag=${EXIT_SUCCESS}
+else
+	choiceFlag=${EXIT_FAILURE}
+	echo "Skipped compiling CPP sources since all executable binaries already exist. "
+fi
+if [ "${EXIT_SUCCESS}" -eq "${choiceFlag}" ];
+then
+	mkdir -p "${CPPBinaryDirectoryPath}"
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
+	then
+		echo "Successfully prepared the directory \"${CPPBinaryDirectoryPath}\". "
+		compilationFlag=${EXIT_SUCCESS}
+		while IFS= read -r entryABI;
+		do
+			[ -z "${entryABI}" ] && continue
+			architecture="${entryABI%%:*}"
+			compiler="${entryABI#*:}"
+			cppBinaryFilePath="${CPPBinaryDirectoryPath}/${CPPBinaryFileName}_${architecture}"
+			compilationOutputs="$("${compiler}" -O3 -Wall -Wextra -Wpedantic -I "${CPPSourceDirectoryPath}" "${CPPSourceFilePath}" -o "${cppBinaryFilePath}" -static-libstdc++ -fPIE -pie 2>&1)"
+			returnStatus=$?
+			if [ "${EXIT_SUCCESS}" -eq "${returnStatus}" ] && [ -z "${compilationOutputs}" ] && [ -f "${cppBinaryFilePath}" ];
+			then
+				echo "Successfully compiled \"${CPPSourceFilePath}\" to \"${cppBinaryFilePath}\". "
+			else
+				compilationFlag=${EXIT_FAILURE}
+				if [ -n "${compilationOutputs}" ];
+				then
+					echo "Failed to compile \"${CPPSourceFilePath}\" to \"${cppBinaryFilePath}\", or warnings occurred during the compilation. Details are as follows. "
+					echo "${compilationOutputs}"
+				else
+					echo "Failed to compile \"${CPPSourceFilePath}\" to \"${cppBinaryFilePath}\", or warnings occurred during the compilation. "
+				fi
+			fi
+		done <<EOF
+${ArchitectureCompilerMappings}
+EOF
+		if [ "${EXIT_SUCCESS}" -ne "${compilationFlag}" ];
 		then
 			exit 16
 		fi
 	else
-		echo "Failed to prepare the directory \"${cppBinaryDirectoryPath}\". "
+		echo "Failed to prepare the directory \"${CPPBinaryDirectoryPath}\". "
 		exit 17
 	fi
 fi
 
 # Pack (21--27) #
-readonly webrootName="webroot"
-readonly webrootDirectoryPath="${srcDirectoryPath}/${webrootName}"
-readonly webrootFilePath="${srcDirectoryPath}/${webrootName}.zip"
-readonly propFileName="module.prop"
-readonly propFilePath="${srcDirectoryPath}/${propFileName}"
-readonly propContent="id=${moduleID}\n\
-name=${moduleName}\n\
-version=v${moduleVersion}\n\
-versionCode=${moduleVersion}\n\
-author=LRFP Team\n\
-description=This is a developing rooting-layer system module for systematically bypassing environment detection related to LRFP for Android devices, where the abbreviation \"LRFP\" stands for Low-level, Rooting, Frameworks, and Plugins. \n\
-updateJson=https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/update.json\n\
-webuiIcon=webroot/icon.jpg"
-readonly zipDirectoryPath="builds"
-readonly zipFileName="${moduleName}_v${moduleVersion}.zip"
-readonly zipFilePath="${zipDirectoryPath}/${zipFileName}"
+readonly ModuleID="bypasser"
+readonly ModuleVersion="$(date +%Y%m%d%H)"
 
-if [[ -d "${srcDirectoryPath}" && -d "${srcDirectoryPath}/META-INF" && -d "${srcDirectoryPath}/system" ]];
+readonly WebrootName="webroot"
+readonly WebrootDirectoryPath="${SrcDirectoryPath}/${WebrootName}"
+readonly WebrootFilePath="${SrcDirectoryPath}/${WebrootName}.zip"
+readonly PropFileName="module.prop"
+readonly PropFilePath="${SrcDirectoryPath}/${PropFileName}"
+readonly ZipDirectoryPath="builds"
+readonly ZipFileName="${ModuleName}_v${ModuleVersion}.zip"
+readonly ZipFilePath="${ZipDirectoryPath}/${ZipFileName}"
+
+if [ -d "${SrcDirectoryPath}" ] && [ -d "${SrcDirectoryPath}/META-INF" ] && [ -d "${SrcDirectoryPath}/system" ];
 then
 	echo "Sources were found to be packed. "
-	if [[ -d "${webrootDirectoryPath}" ]];
+	if [ -d "${WebrootDirectoryPath}" ];
 	then
-		echo "The web UI folder was found to be packed. "
-		(cd "${webrootDirectoryPath}" && find . -type f ! -name "*.sha512" ! -name "*.prop" | zip -J -r -v -@ -) > "${webrootFilePath}"
-		if [[ $? -eq ${EXIT_SUCCESS} && -f "${webrootFilePath}" ]];
+		echo "The web UI directory was found to be packed. "
+		(cd "${WebrootDirectoryPath}" && find . -type f ! -name "*.sha512" ! -name "*.prop" | zip -J -r -v -@ -) > "${WebrootFilePath}"
+		if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${WebrootFilePath}" ];
 		then
-			echo "Successfully packed the web UI folder. "
+			echo "Successfully packed the web UI directory. "
 		else
-			echo "Failed to pack the web UI folder. "
+			echo "Failed to pack the web UI directory. "
 			exit 21
 		fi
 	fi
-	if [[ $# -ge 1 ]];
+	if [ "true" = "${pushFlag}" ];
 	then
-		echo -e -n "${propContent}" > "${propFilePath}"
+		printf 'id=%s\nname=%s\nversion=v%s\nversionCode=%s\nauthor=LRFP Team\ndescription=This is a developing rooting-layer system module for systematically bypassing environment detection related to LRFP for Android devices, where the abbreviation "LRFP" stands for Low-level, Rooting, Frameworks, and Plugins. \nupdateJson=https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/update.json\nwebuiIcon=webroot/icon.jpg' \
+			"${ModuleID}" "${ModuleName}" "${ModuleVersion}" "${ModuleVersion}" > "${PropFilePath}"
 		propFlag=$?
 	else
 		propFlag=${EXIT_SUCCESS}
 	fi
-	if [[ ${EXIT_SUCCESS} -eq ${propFlag} && -f "${propFilePath}" ]];
+	if [ "${EXIT_SUCCESS}" -eq "${propFlag}" ] && [ -f "${PropFilePath}" ];
 	then
-		echo "Successfully generated the property file \"${propFilePath}\". "
-		if [[ -z "$(find "${srcDirectoryPath}" -type f -name "*.sha512" -delete 2>&1)" ]]
+		echo "Successfully generated the property file \"${PropFilePath}\". "
+		if find "${SrcDirectoryPath}" -type f -name "*.sha512" -exec rm -f {} \; && [ -z "$(find "${SrcDirectoryPath}" -type f -name "*.sha512")" ];
 		then
 			echo "Successfully removed all the previous SHA-512 value files. "
 		else
@@ -230,148 +292,149 @@ then
 		fi
 		sha512SuccessCount=0
 		sha512TotalCount=0
-		for file in $(find "${srcDirectoryPath}" -type f);
+		while IFS= read -r file;
 		do
-			sha512TotalCount=$(expr ${sha512TotalCount} + 1)
-			if [[ "${webrootFilePath}" == "${file}" ]];
+			[ -z "${file}" ] && continue
+			sha512TotalCount=$((sha512TotalCount + 1))
+			if [ "${WebrootFilePath}" = "${file}" ];
 			then
-				(cd ${srcDirectoryPath} && find "${webrootName}" -type f ! -name "*.sha512" ! -name "*.prop" -exec sha512sum {} \; | sort) > "${webrootFilePath}.sha512"
+				(cd "${SrcDirectoryPath}" && find "${WebrootName}" -type f ! -name "*.sha512" ! -name "*.prop" -exec sha512sum {} \; | sort) > "${WebrootFilePath}.sha512"
 				sha512ExitCode=$?
-				if [[ ${sha512TotalCount} -ge 1 && ${sha512TotalCount} -le 9 ]];
+				if [ "${sha512TotalCount}" -ge 1 ] && [ "${sha512TotalCount}" -le 9 ];
 				then
-					echo -n "[0${sha512TotalCount}*] "
+					printf '[0%d*] ' "${sha512TotalCount}"
 				else
-					echo -n "[${sha512TotalCount}*] "
+					printf '[%d*] ' "${sha512TotalCount}"
 				fi
 			else
-				echo -n "$(sha512sum "${file}" | cut -d " " -f1)" > "${file}.sha512"
+				printf '%s' "$(sha512sum "${file}" | cut -d " " -f1)" > "${file}.sha512"
 				sha512ExitCode=$?
-				if [[ ${sha512TotalCount} -ge 1 && ${sha512TotalCount} -le 9 ]];
+				if [ "${sha512TotalCount}" -ge 1 ] && [ "${sha512TotalCount}" -le 9 ];
 				then
-					echo -n "[0${sha512TotalCount} ] "
+					printf '[0%d ] ' "${sha512TotalCount}"
 				else
-					echo -n "[${sha512TotalCount} ] "
+					printf '[%d ] ' "${sha512TotalCount}"
 				fi
 			fi
-			if [[ ${EXIT_SUCCESS} -eq ${sha512ExitCode} && -f "${file}.sha512" ]];
+			if [ "${EXIT_SUCCESS}" -eq "${sha512ExitCode}" ] && [ -f "${file}.sha512" ];
 			then
-				sha512SuccessCount=$(expr ${sha512SuccessCount} + 1)
+				sha512SuccessCount=$((sha512SuccessCount + 1))
 				echo "Successfully generated the SHA-512 value file of \"${file}\". "
 			else
 				echo "Failed to generate the SHA-512 value file of \"${file}\". "
 			fi
-		done
+		done <<EOF
+$(find "${SrcDirectoryPath}" -type f | sort)
+EOF
 		echo "Successfully generated ${sha512SuccessCount} / ${sha512TotalCount} sha512 file(s). "
-		if [[ ${sha512SuccessCount} -ne ${sha512TotalCount} ]];
+		if [ "${sha512SuccessCount}" -ne "${sha512TotalCount}" ];
 		then
 			exit 23
 		fi
-		if [[ ! -d "${zipDirectoryPath}" ]];
+		if [ ! -d "${ZipDirectoryPath}" ];
 		then
-			mkdir -p "${zipDirectoryPath}"
+			mkdir -p "${ZipDirectoryPath}"
 		fi
-		if [[ -d "${zipDirectoryPath}" ]];
+		if [ -d "${ZipDirectoryPath}" ];
 		then
-			echo "Successfully prepared the ZIP directory \"${zipDirectoryPath}\". "
-			(cd "${srcDirectoryPath}" && zip -J -r -v - * -x "${webrootName}.zip" -x "${webrootName}.zip.sha512") > "${zipFilePath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -f "${zipFilePath}" ]];
+			echo "Successfully prepared the ZIP directory \"${ZipDirectoryPath}\". "
+			(cd "${SrcDirectoryPath}" && zip -J -r -v - * -x "${WebrootName}.zip" -x "${WebrootName}.zip.sha512") > "${ZipFilePath}"
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${ZipFilePath}" ];
 			then
-				echo "Successfully packed the ${moduleName} rooting-layer system module to \"${zipFilePath}\" via the ``zip`` command! "
+				echo "Successfully packed the ${ModuleName} rooting-layer system module to \"${ZipFilePath}\" via the \`\`zip\`\` command! "
 			else
-				echo "Failed to pack the ${moduleName} rooting-layer system module to \"${zipFilePath}\" via the ``zip`` command. "
+				echo "Failed to pack the ${ModuleName} rooting-layer system module to \"${ZipFilePath}\" via the \`\`zip\`\` command. "
 				exit 24
 			fi
 		else
-			echo "Failed to prepare the ZIP directory \"${zipDirectoryPath}\". "
+			echo "Failed to prepare the ZIP directory \"${ZipDirectoryPath}\". "
 			exit 25
 		fi
 	else
-		echo "Failed to generate the property file \"${propFilePath}\". "
+		echo "Failed to generate the property file \"${PropFilePath}\". "
 		exit 26
 	fi
 else
 	echo "No sources were found to be packed. "
 	exit 27
 fi
-
-# Changelog (31--33) #
-readonly changelogDirectoryPath="."
-readonly changelogFileName="changelog.md"
-readonly changelogFilePath="${changelogDirectoryPath}/${changelogFileName}"
-
-if [[ $# -ge 1 ]];
+if [ "true" != "${pushFlag}" ];
 then
-	history="$(cat "${changelogFilePath}" 2>&1)"
-	if [[ $? -eq ${EXIT_SUCCESS} ]];
-	then
-		echo "Successfully read the changelog \"${changelogFilePath}\". "
-	else
-		history=""
-		echo "Failed to read the changelog \"${changelogFilePath}\". "
-	fi
-	mkdir -p "${changelogDirectoryPath}"
-	if [[ $? -eq ${EXIT_SUCCESS} && -d "${changelogDirectoryPath}" ]];
-	then
-		echo "Successfully prepared the changelog directory \"${changelogDirectoryPath}\". "
-		echo -e "## ${moduleName}_v${moduleVersion}\n" > "${changelogFilePath}"
-		if [[ $? -eq ${EXIT_SUCCESS} && -f "${changelogFilePath}" ]];
-		then
-			echo "Successfully created the changelog \"${changelogFilePath}\". "
-			for argument in "${@}"
-			do
-				echo "${argument}" >> "${changelogFilePath}"
-			done
-			echo -e "\n---\n" >> "${changelogFilePath}"
-			echo "${history}" >> "${changelogFilePath}"
-			if [[ $? -eq ${EXIT_SUCCESS} && -f "${changelogFilePath}" ]];
-			then
-				echo "Successfully handled the changelog \"${changelogFilePath}\". "
-			else
-				echo "Failed to handle the changelog \"${changelogFilePath}\". "
-				exit 31
-			fi
-		else
-			echo "Failed to create the changelog \"${changelogFilePath}\". "
-			exit 32
-		fi
-	else
-		echo "Failed to prepare the changelog directory \"${changelogDirectoryPath}\". "
-		exit 33
-	fi
-else
-	echo "Finished the dry run of building the ${moduleName} rooting-layer system module. "
+	echo "Finished the dry run of building the ${ModuleName} rooting-layer system module. "
 	exit ${EXIT_SUCCESS}
 fi
 
-# Update (34--36) #
-readonly updateDirectoryPath="."
-readonly updateFileName="update.json"
-readonly updateFilePath="${updateDirectoryPath}/${updateFileName}"
-readonly updateContent="{\n\
-	\"version\":\"v${moduleVersion}\", \n\
-	\"versionCode\":${moduleVersion}, \n\
-	\"zipUrl\":\"https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/${zipFilePath}\", \n\
-	\"changelog\":\"https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/${changelogFileName}\"\n\
-}"
+# Changelog (31--33) #
+readonly ChangelogDirectoryPath="."
+readonly ChangelogFileName="changelog.md"
+readonly ChangelogFilePath="${ChangelogDirectoryPath}/${ChangelogFileName}"
 
-mkdir -p "${updateDirectoryPath}"
-if [[ $? -eq ${EXIT_SUCCESS} && -d "${updateDirectoryPath}" ]];
+if [ "$#" -ge 1 ];
 then
-	echo "Successfully prepared the update directory \"${updateDirectoryPath}\". "
-	echo -e -n "$updateContent" > "${updateFilePath}"
-	if [[ $? -eq ${EXIT_SUCCESS} && -f "${updateFilePath}" ]];
+	history="$(cat "${ChangelogFilePath}" 2>&1)"
+	if [ "$?" -eq "${EXIT_SUCCESS}" ];
 	then
-		echo "Successfully created the update JSON file \"${updateFilePath}\". "
+		echo "Successfully read the changelog \"${ChangelogFilePath}\". "
 	else
-		echo "Failed to create the update JSON file \"${updateFilePath}\". "
+		history=""
+		echo "Failed to read the changelog \"${ChangelogFilePath}\". "
+	fi
+	mkdir -p "${ChangelogDirectoryPath}"
+	if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${ChangelogDirectoryPath}" ];
+	then
+		echo "Successfully prepared the changelog directory \"${ChangelogDirectoryPath}\". "
+		printf '## %s_v%s\n\n' "${ModuleName}" "${ModuleVersion}" > "${ChangelogFilePath}"
+		if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${ChangelogFilePath}" ];
+		then
+			echo "Successfully created the changelog \"${ChangelogFilePath}\". "
+			for argument in "$@"
+			do
+				printf '%s\n' "${argument}" >> "${ChangelogFilePath}"
+			done
+			printf '\n---\n\n%s\n' "${history}" >> "${ChangelogFilePath}"
+			if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${ChangelogFilePath}" ];
+			then
+				echo "Successfully handled the changelog \"${ChangelogFilePath}\". "
+			else
+				echo "Failed to handle the changelog \"${ChangelogFilePath}\". "
+				exit 31
+			fi
+		else
+			echo "Failed to create the changelog \"${ChangelogFilePath}\". "
+			exit 32
+		fi
+	else
+		echo "Failed to prepare the changelog directory \"${ChangelogDirectoryPath}\". "
+		exit 33
+	fi
+else
+	echo "Skipped updating the changelog since no changelog entries were provided. "
+fi
+
+# Update (34--36) #
+readonly UpdateDirectoryPath="."
+readonly UpdateFileName="update.json"
+readonly UpdateFilePath="${UpdateDirectoryPath}/${UpdateFileName}"
+
+mkdir -p "${UpdateDirectoryPath}"
+if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -d "${UpdateDirectoryPath}" ];
+then
+	echo "Successfully prepared the update directory \"${UpdateDirectoryPath}\". "
+	printf '{\n\t"version":"v%s", \n\t"versionCode":%s, \n\t"zipUrl":"https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/%s", \n\t"changelog":"https://raw.githubusercontent.com/LRFP-Team/Bypasser/main/%s"\n}' \
+		"${ModuleVersion}" "${ModuleVersion}" "${ZipFilePath}" "${ChangelogFileName}" > "${UpdateFilePath}"
+	if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ -f "${UpdateFilePath}" ];
+	then
+		echo "Successfully created the update JSON file \"${UpdateFilePath}\". "
+	else
+		echo "Failed to create the update JSON file \"${UpdateFilePath}\". "
 		exit 34
 	fi
 else
-	echo "Failed to prepare the update directory \"${updateDirectoryPath}\". "
+	echo "Failed to prepare the update directory \"${UpdateDirectoryPath}\". "
 	exit 35
 fi
-setPermissions && chmod 755 "${moduleDirectoryPath}"
-if [[ $? == ${EXIT_SUCCESS} ]];
+setRepositoryPermissions
+if [ "$?" -eq "${EXIT_SUCCESS}" ];
 then
 	echo "Successfully set permissions. "
 else
@@ -380,8 +443,8 @@ else
 fi
 
 # Git (37) #
-git add . && git commit -m "Module Update (${moduleVersion})" && git push
-if [[ $? -eq ${EXIT_SUCCESS} ]];
+git add . && git commit -m "Module Update (${ModuleVersion})" && git push
+if [ "$?" -eq "${EXIT_SUCCESS}" ];
 then
 	echo "Successfully pushed to GitHub. "
 else

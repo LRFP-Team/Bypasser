@@ -1,16 +1,17 @@
-from os import chdir, chmod, makedirs, name, remove, system, walk
-from os.path import abspath, basename, dirname, isdir, isfile, join, relpath, splitext
-from sys import exit
+from os import chdir, chmod, makedirs, name, remove, sep, walk
+from os.path import abspath, dirname, isdir, isfile, join, relpath, splitext
+from sys import argv, exit, stderr as sysStderr
 from codecs import lookup
 from collections import OrderedDict
 from datetime import datetime
 from enum import IntEnum
 from getpass import getpass
 from hashlib import sha512
+from importlib import import_module
 from json import dump, loads
 from re import compile
-from subprocess import Popen, TimeoutExpired, run
-from time import time_ns
+from subprocess import CompletedProcess, PIPE, Popen, TimeoutExpired
+from time import sleep, time_ns
 from urllib.parse import urlsplit
 from zipfile import ZipFile, ZipInfo
 
@@ -369,20 +370,376 @@ class DatabaseManager:
 	def getDefaultConnectionTimeout() -> int|float:
 		return DatabaseManager.__DefaultConnectionTimeout
 
+class SubprocessRunner:
+	__DefaultExecutionTimeout = 20
+	__PopenKwargs = None
+	__WindowsJobHelper = None
+	__ProcessTreeTermination = None
+	def __init__(self:object, executionTimeout:int|float = __DefaultExecutionTimeout) -> object:
+		if isinstance(executionTimeout, (int, float)) and 0 < executionTimeout <= 10866849595521999306752:
+			self.__executionTimeout = executionTimeout
+		else:
+			self.__executionTimeout = SubprocessRunner.__DefaultExecutionTimeout
+	@staticmethod
+	def __initializePopenKwargs() -> None:
+		try: # Windows: launch child processes in a new hidden console window isolated from the parent console
+			from subprocess import CREATE_NEW_CONSOLE, CREATE_NEW_PROCESS_GROUP, STARTF_USESHOWWINDOW, STARTUPINFO, SW_HIDE
+			startupInfo = STARTUPINFO()
+			startupInfo.dwFlags |= STARTF_USESHOWWINDOW
+			startupInfo.wShowWindow = SW_HIDE
+			SubprocessRunner.__PopenKwargs = {
+				"creationflags": CREATE_NEW_CONSOLE | CREATE_NEW_PROCESS_GROUP,
+				"startupinfo": startupInfo
+			}
+		except ImportError:
+			SubprocessRunner.__PopenKwargs = {"start_new_session": True}
+	@staticmethod
+	def __initializeWindowsJobHelper() -> None:
+		try:
+			from ctypes import Structure, WinDLL, byref, c_int, c_int64, c_size_t, c_uint32, c_uint64, c_void_p, sizeof
+			class _JOBOBJECT_BASIC_LIMIT_INFORMATION(Structure):
+				_fields_ = [
+					("PerProcessUserTimeLimit", c_int64),
+					("PerJobUserTimeLimit", c_int64),
+					("LimitFlags", c_uint32),
+					("MinimumWorkingSetSize", c_size_t),
+					("MaximumWorkingSetSize", c_size_t),
+					("ActiveProcessLimit", c_uint32),
+					("Affinity", c_size_t),
+					("PriorityClass", c_uint32),
+					("SchedulingClass", c_uint32)
+				]
+			class _IO_COUNTERS(Structure):
+				_fields_ = [
+					("ReadOperationCount", c_uint64),
+					("WriteOperationCount", c_uint64),
+					("OtherOperationCount", c_uint64),
+					("ReadTransferCount", c_uint64),
+					("WriteTransferCount", c_uint64),
+					("OtherTransferCount", c_uint64)
+				]
+			class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(Structure):
+				_fields_ = [
+					("BasicLimitInformation", _JOBOBJECT_BASIC_LIMIT_INFORMATION),
+					("IoInfo", _IO_COUNTERS),
+					("ProcessMemoryLimit", c_size_t),
+					("JobMemoryLimit", c_size_t),
+					("PeakProcessMemoryUsed", c_size_t),
+					("PeakJobMemoryUsed", c_size_t)
+				]
+			kernel32 = WinDLL("kernel32", use_last_error = True)
+			kernel32.CreateJobObjectW.argtypes = [c_void_p, c_void_p]
+			kernel32.CreateJobObjectW.restype = c_void_p
+			kernel32.SetInformationJobObject.argtypes = [c_void_p, c_int, c_void_p, c_uint32]
+			kernel32.SetInformationJobObject.restype = c_int
+			kernel32.AssignProcessToJobObject.argtypes = [c_void_p, c_void_p]
+			kernel32.AssignProcessToJobObject.restype = c_int
+			kernel32.TerminateJobObject.argtypes = [c_void_p, c_uint32]
+			kernel32.TerminateJobObject.restype = c_int
+			kernel32.CloseHandle.argtypes = [c_void_p]
+			kernel32.CloseHandle.restype = c_int
+			def createJob() -> object:
+				jobHandle = kernel32.CreateJobObjectW(None, None)
+				if not jobHandle:
+					return None
+				info = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
+				info.BasicLimitInformation.LimitFlags = 0x00002000 # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+				if not kernel32.SetInformationJobObject(jobHandle, 9, byref(info), sizeof(info)):
+					kernel32.CloseHandle(jobHandle)
+					return None
+				return jobHandle
+			def assignJob(jobHandle:object, processHandle:int) -> bool:
+				return bool(jobHandle and kernel32.AssignProcessToJobObject(jobHandle, processHandle))
+			def terminateJob(jobHandle:object) -> bool:
+				if not jobHandle:
+					return False
+				result = bool(kernel32.TerminateJobObject(jobHandle, 1))
+				kernel32.CloseHandle(jobHandle)
+				return result
+			def closeJob(jobHandle:object) -> None:
+				if jobHandle:
+					kernel32.CloseHandle(jobHandle)
+			SubprocessRunner.__WindowsJobHelper = (createJob, assignJob, terminateJob, closeJob)
+		except Exception:
+			SubprocessRunner.__WindowsJobHelper = False
+	@staticmethod
+	def __initializeProcessTreeTermination() -> None:
+		try:
+			from os import getpgid, killpg
+			from signal import SIGKILL
+			def terminate(PID:int, jobHandle:object = None, jobAssigned:bool = False) -> None:
+				try:
+					killpg(getpgid(PID), SIGKILL)
+				except ProcessLookupError:
+					try:
+						killpg(PID, SIGKILL)
+					except ProcessLookupError:
+						pass
+			SubprocessRunner.__ProcessTreeTermination = staticmethod(terminate)
+		except ImportError: # Windows
+			from subprocess import CREATE_NO_WINDOW, DEVNULL, call
+			if SubprocessRunner.__WindowsJobHelper is None:
+				SubprocessRunner.__initializeWindowsJobHelper()
+			def terminate(PID:int, jobHandle:object = None, jobAssigned:bool = False) -> None:
+				terminatedByJob = False
+				if jobHandle and SubprocessRunner.__WindowsJobHelper:
+					terminatedByJob = SubprocessRunner.__WindowsJobHelper[2](jobHandle) and jobAssigned
+				if not terminatedByJob:
+					try:
+						call(("taskkill", "/F", "/T", "/PID", str(PID)), stdout = DEVNULL, stderr = DEVNULL, creationflags = CREATE_NO_WINDOW)
+					except OSError:
+						pass
+			SubprocessRunner.__ProcessTreeTermination = staticmethod(terminate)
+	def run(self:object, command:tuple|list, timeout:int|float|None = None, echoOutput:bool = False) -> CompletedProcess:
+		if SubprocessRunner.__PopenKwargs is None:
+			SubprocessRunner.__initializePopenKwargs()
+		if SubprocessRunner.__ProcessTreeTermination is None:
+			SubprocessRunner.__initializeProcessTreeTermination()
+		effectiveTimeout = self.__executionTimeout if timeout is None else timeout
+		jobHandle = SubprocessRunner.__WindowsJobHelper[0]() if SubprocessRunner.__WindowsJobHelper else None
+		jobAssigned = False
+		try:
+			with Popen(command, stdout = PIPE, stderr = PIPE, text = True, errors = "replace", **SubprocessRunner.__PopenKwargs) as process:
+				if jobHandle and SubprocessRunner.__WindowsJobHelper:
+					jobAssigned = SubprocessRunner.__WindowsJobHelper[1](jobHandle, int(process._handle))
+				try:
+					stdout, stderr = process.communicate(timeout = effectiveTimeout)
+				except TimeoutExpired as e:
+					SubprocessRunner.__ProcessTreeTermination(process.pid, jobHandle, jobAssigned)
+					jobHandle = None
+					try:
+						stdout, stderr = process.communicate(timeout = 5)
+					except Exception:
+						stdout, stderr = e.output, e.stderr
+					raise TimeoutExpired(command, effectiveTimeout, output = stdout, stderr = stderr)
+				except BaseException:
+					SubprocessRunner.__ProcessTreeTermination(process.pid, jobHandle, jobAssigned)
+					jobHandle = None
+					raise
+				if echoOutput:
+					if stdout:
+						print(stdout, end = "")
+					if stderr:
+						print(stderr, end = "", file = sysStderr)
+				return CompletedProcess(command, process.returncode, stdout, stderr)
+		finally:
+			if jobHandle and SubprocessRunner.__WindowsJobHelper:
+				SubprocessRunner.__WindowsJobHelper[3](jobHandle)
+	@staticmethod
+	def getDefaultExecutionTimeout() -> int|float:
+		return SubprocessRunner.__DefaultExecutionTimeout
+
 class Status(IntEnum):
 	EXIT_SUCCESS = 0
 	EXIT_FAILURE = 1
+	EXIT_USAGE = 64
 	EXIT_SOFTWARE = 70
 	EXIT_INTERRUPTED = 130
 
+class Parser:
+	__OptionCompile = ("c", "/c", "-c", "compile", "/compile", "--compile")
+	__OptionHelp = ("h", "/h", "-h", "help", "/help", "--help")
+	__OptionPush = ("p", "/p", "-p", "push", "/push", "--push")
+	__OptionTime = ("t", "/t", "-t", "time", "/time", "--time")
+	__DefaultTime = float("inf")
+	__tcgetattr = None
+	__OriginalConsoleAttributes = None
+	__ECHOLESSNESS = None
+	__EcholessConsoleAttributes = None
+	__tcsetattr = None
+	__WindowsConsoleHelper = None
+	__OriginalWindowsConsoleMode = None
+	@staticmethod
+	def __formatOption(option:tuple|list, pre:str = "[", sep:str = "|", suf:str = "]") -> str:
+		if isinstance(option, (tuple, list)) and all(isinstance(op, str) for op in option):
+			prefix = pre if isinstance(pre, str) else "["
+			separator = sep if isinstance(sep, str) else "|"
+			suffix = suf if isinstance(suf, str) else "]"
+			return prefix + separator.join(option) + suffix
+		else:
+			return ""
+	@staticmethod
+	def __printHelp() -> None:
+		print("This is the regular updater for synchronizing the database, compiling the generator, and updating the SHA-512 checksums of the Bypasser rooting-layer system module. ")
+		print()
+		print("Options (case-insensitive): ")
+		print("\t{0}\t\tForce recompiling the C++ generator binaries even if all binaries already exist. ".format(Parser.__formatOption(Parser.__OptionCompile)))
+		print("\t{0}\t\tPrint this help document. ".format(Parser.__formatOption(Parser.__OptionHelp)))
+		print("\t{0}\t\tCommit and push the updated files to GitHub via ``git`` on Unix-like platforms. ".format(Parser.__formatOption(Parser.__OptionPush)))
+		print(
+			"\t{0} [0|0.1|1|10|...|inf]\t\tSpecify the waiting time before exiting, which should be non-negative. ".format(Parser.__formatOption(Parser.__OptionTime))
+			+ "Passing inf requires users to manually press the Enter key before exiting. The default value is {0}. ".format(Parser.__DefaultTime)
+		)
+		print()
+	@staticmethod
+	def __parseRealNumber(string:str) -> int|float|None:
+		try:
+			realNumberString = "".join(character for character in string if character in "+-." or '0' <= character <= '9' or 'A' <= character <= 'Z' or 'a' <= character <= 'z').lower()
+			if "x" not in realNumberString and "e" in realNumberString and not realNumberString.endswith("e"):
+				return float(realNumberString)
+			else:
+				minusSign = False
+				while realNumberString:
+					if '+' == realNumberString[0]:
+						realNumberString = realNumberString[1:]
+					elif '-' == realNumberString[0]:
+						minusSign, realNumberString = not minusSign, realNumberString[1:]
+					else:
+						break
+				realNumberString = realNumberString.lstrip("0")
+				if realNumberString.startswith("b"):
+					base, digits, realNumberString = 2, "01", realNumberString[1:]
+				elif realNumberString.startswith("q"):
+					base, digits, realNumberString = 4, "0123", realNumberString[1:]
+				elif realNumberString.startswith("o"):
+					base, digits, realNumberString = 8, "01234567", realNumberString[1:]
+				elif realNumberString.startswith(("d", "l")):
+					base, digits, realNumberString = 10, "0123456789", realNumberString[1:]
+				elif realNumberString.startswith(("h", "x")):
+					base, digits, realNumberString = 16, "0123456789abcdef", realNumberString[1:]
+				elif realNumberString.endswith("b"):
+					base, digits, realNumberString = 2, "01", realNumberString[:-1]
+				elif realNumberString.endswith("q"):
+					base, digits, realNumberString = 4, "0123", realNumberString[:-1]
+				elif realNumberString.endswith("o"):
+					base, digits, realNumberString = 8, "01234567", realNumberString[:-1]
+				elif realNumberString.endswith(("d", "l")):
+					base, digits, realNumberString = 10, "0123456789", realNumberString[:-1]
+				elif realNumberString.endswith(("h", "x")):
+					base, digits, realNumberString = 16, "0123456789abcdef", realNumberString[:-1]
+				else:
+					base, digits = 10, "0123456789"
+				if "inf" == realNumberString:
+					realNumber = float("inf")
+				elif "nan" == realNumberString:
+					realNumber = float("nan")
+				else:
+					integerPartString, decimalPartString = realNumberString.split(".")[:2] if "." in realNumberString else (realNumberString, "")
+					realNumber = 0
+					for character in reversed(decimalPartString.rstrip("0")):
+						realNumber += digits.index(character)
+						realNumber /= base
+					integerPartString = integerPartString.lstrip("0")
+					if integerPartString:
+						realNumber += int(integerPartString, base = base)
+					if isinstance(realNumber, float) and realNumber.is_integer():
+						realNumber = int(realNumber)
+				if minusSign:
+					realNumber = -realNumber
+				return realNumber
+		except:
+			return None
+	@staticmethod
+	def parse(args:tuple|list) -> tuple:
+		arguments = tuple(argument for argument in args if isinstance(argument, str)) if isinstance(args, (tuple, list)) else ()
+		flag, forceCompilation, pushConfirmed, waitingTime = (None, False, False, Parser.__DefaultTime)
+		index, argumentCount, buffers = 1, len(arguments), []
+		while index < argumentCount:
+			argument = arguments[index].lower()
+			if argument in Parser.__OptionCompile:
+				forceCompilation = True
+			elif argument in Parser.__OptionHelp:
+				Parser.__printHelp()
+				flag = Status.EXIT_SUCCESS
+				break
+			elif argument in Parser.__OptionPush:
+				pushConfirmed = True
+			elif argument in Parser.__OptionTime:
+				index += 1
+				if index < argumentCount:
+					t = Parser.__parseRealNumber(arguments[index])
+					if t is None:
+						flag = Status.EXIT_USAGE
+						buffers.append("Parser: The type of the value [{0}] = {1} for the waiting time option is invalid. ".format(index, repr(arguments[index])))
+					elif t >= 0:
+						waitingTime = t
+					else:
+						flag = Status.EXIT_USAGE
+						buffers.append("Parser: The value [{0}] = {1} for the waiting time option should be a non-negative value. ".format(index, t))
+					del t
+				else:
+					flag = Status.EXIT_USAGE
+					buffers.append("Parser: The value for the waiting time option is missing at [{0}]. ".format(index))
+			else:
+				flag = Status.EXIT_USAGE
+				buffers.append("Parser: The option [{0}] = {1} is unknown. ".format(index, repr(arguments[index])))
+			index += 1
+		if Status.EXIT_USAGE == flag:
+			for buffer in buffers:
+				print(buffer)
+		return (flag, forceCompilation, pushConfirmed, waitingTime)
+	@staticmethod
+	def disableConsoleEchoes() -> bool:
+		if "posix" == name:
+			try:
+				if Parser.__tcgetattr is None:
+					Parser.__tcgetattr = import_module("termios").tcgetattr
+				if Parser.__OriginalConsoleAttributes is None:
+					Parser.__OriginalConsoleAttributes = Parser.__tcgetattr(0)
+				if Parser.__ECHOLESSNESS is None:
+					Parser.__ECHOLESSNESS = ~import_module("termios").ECHO
+				if Parser.__EcholessConsoleAttributes is None:
+					Parser.__EcholessConsoleAttributes = Parser.__tcgetattr(0)
+					Parser.__EcholessConsoleAttributes[3] &= Parser.__ECHOLESSNESS
+				if Parser.__tcsetattr is None:
+					Parser.__tcsetattr = import_module("termios").tcsetattr
+				Parser.__tcsetattr(0, 0, Parser.__EcholessConsoleAttributes)
+			except:
+				return False
+		elif "nt" == name:
+			try:
+				if Parser.__WindowsConsoleHelper is None:
+					ctypesModule = import_module("ctypes")
+					kernel32 = ctypesModule.WinDLL("kernel32", use_last_error = True)
+					kernel32.GetStdHandle.argtypes = [ctypesModule.c_int]
+					kernel32.GetStdHandle.restype = ctypesModule.c_void_p
+					kernel32.GetConsoleMode.argtypes = [ctypesModule.c_void_p, ctypesModule.POINTER(ctypesModule.c_uint32)]
+					kernel32.GetConsoleMode.restype = ctypesModule.c_int
+					kernel32.SetConsoleMode.argtypes = [ctypesModule.c_void_p, ctypesModule.c_uint32]
+					kernel32.SetConsoleMode.restype = ctypesModule.c_int
+					Parser.__WindowsConsoleHelper = (kernel32, ctypesModule.c_uint32, ctypesModule.byref)
+				kernel32, c_uint32, byref = Parser.__WindowsConsoleHelper
+				stdinHandle = kernel32.GetStdHandle(-10) # STD_INPUT_HANDLE
+				mode = c_uint32()
+				if not stdinHandle or not kernel32.GetConsoleMode(stdinHandle, byref(mode)):
+					return False
+				if Parser.__OriginalWindowsConsoleMode is None:
+					Parser.__OriginalWindowsConsoleMode = mode.value
+				if not kernel32.SetConsoleMode(stdinHandle, mode.value & ~0x0004): # ~ENABLE_ECHO_INPUT
+					return False
+			except:
+				return False
+		return True
+	@staticmethod
+	def restoreConsoleEchoes() -> bool:
+		if "posix" == name:
+			if Parser.__OriginalConsoleAttributes is not None:
+				try:
+					Parser.__tcsetattr(0, 0, Parser.__OriginalConsoleAttributes)
+					Parser.__OriginalConsoleAttributes = None
+				except:
+					return False
+		elif "nt" == name:
+			if Parser.__OriginalWindowsConsoleMode is not None and Parser.__WindowsConsoleHelper is not None:
+				try:
+					kernel32 = Parser.__WindowsConsoleHelper[0]
+					stdinHandle = kernel32.GetStdHandle(-10)
+					if stdinHandle:
+						kernel32.SetConsoleMode(stdinHandle, Parser.__OriginalWindowsConsoleMode)
+					Parser.__OriginalWindowsConsoleMode = None
+				except:
+					return False
+		return True
+
 class RegularUpdater:
-	__DefaultExecutionTimeout = 20
-	__PositiveAnswers = ("Y", "YES", "1", "T", "TRUE")
-	__PopenKwargs = None
-	__ProcessTreeTermination = None
+	__RepositoryDirectoryPermission = 0o755
+	__RepositoryWritableFilePermission = 0o644
+	__RepositoryReadonlyFilePermission = 0o444
+	__RepositoryExecutableFilePermission = 0o744
+	__CurrentABBytes = b"CurrentAB="
 	def __init__(
 		self:object, srcDirectoryPath:str, webrootName:str, databaseFileName:str, cppBinaryDirectoryName:str, actionAFileName:str, actionBFileName:str, 
-		connectionTimeout:int|float = DatabaseManager.getDefaultConnectionTimeout(), executionTimeout:int|float = __DefaultExecutionTimeout
+		connectionTimeout:int|float = DatabaseManager.getDefaultConnectionTimeout(), executionTimeout:int|float = SubprocessRunner.getDefaultExecutionTimeout()
 	) -> object: # 0b00000000 -> 0b00000001
 		try:
 			# Parameters #
@@ -396,75 +753,39 @@ class RegularUpdater:
 			if isinstance(executionTimeout, (int, float)) and 0 < executionTimeout <= 10866849595521999306752:
 				self.__executionTimeout = executionTimeout
 			else:
-				self.__executionTimeout = RegularUpdater.__DefaultExecutionTimeout
+				self.__executionTimeout = SubprocessRunner.getDefaultExecutionTimeout()
 			
 			# Initialization #
 			self.__webrootDirectoryPath = join(self.__srcDirectoryPath, self.__webrootName)
 			self.__databaseFilePath = join(self.__webrootDirectoryPath, self.__databaseFileName)
-			self.__cppBinaryDirectroyPath = join(self.__srcDirectoryPath, self.__cppBinaryDirectoryName)
+			self.__cppBinaryDirectoryPath = join(self.__srcDirectoryPath, self.__cppBinaryDirectoryName)
 			self.__webrootFilePath = join(self.__srcDirectoryPath, self.__webrootName + ".zip")
 			self.__actionAFilePath = join(self.__srcDirectoryPath, self.__actionAFileName)
 			self.__actionBFilePath = join(self.__srcDirectoryPath, self.__actionBFileName)
 			
 			# Main #
 			self.__databaseManager = DatabaseManager(databaseFilePath = self.__databaseFilePath, connectionTimeout = self.__connectionTimeout)
+			self.__subprocessRunner = SubprocessRunner(executionTimeout = self.__executionTimeout)
 			self.__flag = 0b00000001
 			print("Successfully initialized the updater with the parameters passed. ")
 		except Exception as e:
 			self.__flag = 0b00000000
 			print("Failed to initialize the updater with the parameters passed. ")
-	@staticmethod
-	def __initializePopenKwargs() -> None:
-		try: # Windows
-			from subprocess import CREATE_NEW_PROCESS_GROUP
-			RegularUpdater.__PopenKwargs = {"creationflags":CREATE_NEW_PROCESS_GROUP}
-		except ImportError:
-			RegularUpdater.__PopenKwargs = {"start_new_session":True}
-	@staticmethod
-	def __initializeProcessTreeTermination() -> None:
-		try:
-			from os import getpgid, killpg
-			from signal import SIGKILL
-			def terminate(PID:int) -> None:
-				try:
-					killpg(getpgid(PID), SIGKILL)
-				except ProcessLookupError:
-					pass
-			RegularUpdater.__ProcessTreeTermination = staticmethod(terminate)
-		except ImportError: # Windows
-			from subprocess import DEVNULL, call
-			def terminate(PID:int) -> None:
-				try:
-					call(("taskkill", "/F", "/T", "/PID", str(PID)), stdout = DEVNULL, stderr = DEVNULL)
-				except OSError:
-					pass
-			RegularUpdater.__ProcessTreeTermination = staticmethod(terminate)
 	def gitPull(self:object) -> bool: # 0b00000001 + 0b00000001 -> 0b00000010
 		if self.__flag & 0b00000011 >= 1:
 			self.__flag = self.__flag & 0b00000000 | 0b00000001
 			print("Pulling from the remote repository. ")
 			try:
-				if RegularUpdater.__PopenKwargs is None:
-					RegularUpdater.__initializePopenKwargs()
-				if RegularUpdater.__ProcessTreeTermination is None:
-					RegularUpdater.__initializeProcessTreeTermination()
-				with Popen(("git", "pull"), **RegularUpdater.__PopenKwargs) as process:
-					try:
-						process.communicate(timeout = self.__executionTimeout)
-					except TimeoutExpired as e:
-						RegularUpdater.__ProcessTreeTermination(process.pid)
-						print("Failed to pull from the remote repository due to {0}. ".format({"cmd": e.cmd, "timeout": e.timeout}))
-					except Exception:
-						RegularUpdater.__ProcessTreeTermination(process.pid)
-						raise
-					else:
-						if Status.EXIT_SUCCESS == process.returncode:
-							self.__flag += 0b00000001
-							print("Successfully pulled from the remote repository. ")
-							return True
-						else:
-							print("Failed to pull from the remote repository. ")
-							return False
+				result = self.__subprocessRunner.run(("git", "pull"), echoOutput = True)
+				if Status.EXIT_SUCCESS == result.returncode:
+					self.__flag += 0b00000001
+					print("Successfully pulled from the remote repository. ")
+					return True
+				else:
+					print("Failed to pull from the remote repository. ")
+					return False
+			except TimeoutExpired as e:
+				print("Failed to pull from the remote repository due to {0}. ".format({"cmd": e.cmd, "timeout": e.timeout}))
 			except Exception as e:
 				print("Failed to pull from the remote repository due to {0}. ".format(repr(e)))
 		else:
@@ -483,33 +804,33 @@ class RegularUpdater:
 			return False
 		exceptions = []
 		try:
-			chmod(".", 0o755)
-			for root, folderNames, fileNames in walk("."):
-				for folderName in folderNames:
-					folderPath = join(root, folderName)
+			chmod(".", RegularUpdater.__RepositoryDirectoryPermission)
+			for root, directoryNames, fileNames in walk("."):
+				for directoryName in directoryNames:
+					directoryPath = join(root, directoryName)
 					try:
-						chmod(folderPath, 0o755)
+						chmod(directoryPath, RegularUpdater.__RepositoryDirectoryPermission)
 					except Exception as innerException:
-						exceptions.append((folderPath, 0o755, innerException))
+						exceptions.append((directoryPath, RegularUpdater.__RepositoryDirectoryPermission, innerException))
 				for fileName in fileNames:
 					filePath = join(root, fileName)
 					if "LICENSE" == fileName or splitext(fileName)[1] == ".sha512":
 						try:
-							chmod(filePath, 0o444)
+							chmod(filePath, RegularUpdater.__RepositoryReadonlyFilePermission)
 						except Exception as innerException:
-							exceptions.append((filePath, 0o444, innerException))
+							exceptions.append((filePath, RegularUpdater.__RepositoryReadonlyFilePermission, innerException))
 					elif "build.sh" == fileName:
 						try:
-							chmod(filePath, 0o744)
+							chmod(filePath, RegularUpdater.__RepositoryExecutableFilePermission)
 						except Exception as innerException:
-							exceptions.append((filePath, 0o744, innerException))
+							exceptions.append((filePath, RegularUpdater.__RepositoryExecutableFilePermission, innerException))
 					else:
 						try:
-							chmod(filePath, 0o644)
+							chmod(filePath, RegularUpdater.__RepositoryWritableFilePermission)
 						except Exception as innerException:
-							exceptions.append((filePath, 0o644, innerException))
+							exceptions.append((filePath, RegularUpdater.__RepositoryWritableFilePermission, innerException))
 		except Exception as outerException:
-			exceptions.append((".", 0o755, outerException))
+			exceptions.append((".", RegularUpdater.__RepositoryDirectoryPermission, outerException))
 		if exceptions:
 			print("Failed to set permissions due to the following exception(s). ")
 			for index, (filePath, permission, exception) in enumerate(exceptions, start = 1):
@@ -620,38 +941,33 @@ class RegularUpdater:
 			for entryABI in tripleABI:
 				keyABI, valueABI, _ = entryABI
 				try:
-					cppBinaryFilePath = join(self.__cppBinaryDirectroyPath, "{0}_{1}".format(cppSourceMainFileName, valueABI))
+					cppBinaryFilePath = join(self.__cppBinaryDirectoryPath, "{0}_{1}".format(cppSourceMainFileName, valueABI))
 					entryABI[2] = cppBinaryFilePath
 					if not isfile(cppBinaryFilePath):
 						localFlag = False
 				except Exception:
 					localFlag = False
-			if localFlag:
-				try:
-					if forceCompilation is True:
-						choice = True
-					else:
-						choice = input("CPP executable binaries existing, would you like to compile the CPP sources again [yN]? ").upper() in RegularUpdater.__PositiveAnswers
-				except Exception:
-					choice = False
+			if localFlag and forceCompilation is not True:
+				choice = False
+				print("Skipped compiling CPP sources since all executable binaries already exist. ")
 			else:
 				choice = True
 			if choice:
 				try:
-					makedirs(self.__cppBinaryDirectroyPath, exist_ok = True)
+					makedirs(self.__cppBinaryDirectoryPath, exist_ok = True)
 					localFlag = True
-					print("Successfully prepared the directory {0}. ".format(repr(self.__cppBinaryDirectroyPath)))
+					print("Successfully prepared the directory {0}. ".format(repr(self.__cppBinaryDirectoryPath)))
 				except Exception as e:
 					localFlag = False
-					print("Failed to prepare the directory {0} due to {1}. ".format(repr(self.__cppBinaryDirectroyPath), repr(e)))
+					print("Failed to prepare the directory {0} due to {1}. ".format(repr(self.__cppBinaryDirectoryPath), repr(e)))
 				if localFlag:
 					cppSourceFilePath = join(cppSourceDirectoryPath, cppSourceMainFileName + ".cpp")
 					for keyABI, valueABI, cppBinaryFilePath in tripleABI:
 						try:
-							result = run((
+							result = self.__subprocessRunner.run((
 								"{0}-clang++".format(keyABI), "-O3", "-Wall", "-Wextra", "-Wpedantic", "-I", cppSourceDirectoryPath, 
 								cppSourceFilePath, "-o", cppBinaryFilePath, "-static-libstdc++", "-fPIE", "-pie"
-							), capture_output = True, text = True, timeout = self.__executionTimeout)
+							))
 							if result.returncode != Status.EXIT_SUCCESS:
 								localFlag = False
 								print("Failed to compile {0} to {1} due to errors {2}. ".format(repr(cppSourceFilePath), repr(cppBinaryFilePath), repr(result)))
@@ -685,20 +1001,20 @@ class RegularUpdater:
 							for fileName in fileNames:
 								if splitext(fileName)[1] not in extensionsExcluded:
 									filePath = join(root, fileName)
-									relativePath = relpath(filePath, self.__webrootDirectoryPath)
+									relativePath = relpath(filePath, self.__webrootDirectoryPath).replace(sep, "/")
 									zipInfo = ZipInfo(relativePath)
-									zipInfo.external_attr = 0o644 << 16
+									zipInfo.external_attr = RegularUpdater.__RepositoryWritableFilePermission << 16
 									with open(filePath, "rb") as f:
 										zipf.writestr(zipInfo, f.read())
 					self.__flag |= 0b00011100
-					print("Successfully compressed the web UI folder {0} to {1}. ".format(repr(self.__webrootDirectoryPath), repr(self.__webrootFilePath)))
+					print("Successfully compressed the web UI directory {0} to {1}. ".format(repr(self.__webrootDirectoryPath), repr(self.__webrootFilePath)))
 					return True
 				except Exception as e:
-					print("Failed to compress the web UI folder {0} to {1} due to {2}. ".format(repr(self.__webrootDirectoryPath), repr(self.__webrootFilePath), repr(e)))
+					print("Failed to compress the web UI directory {0} to {1} due to {2}. ".format(repr(self.__webrootDirectoryPath), repr(self.__webrootFilePath), repr(e)))
 			else:
-				print("The webroot folder path {0} does not exist or exists not as a folder. ".format(repr(self.__webrootDirectoryPath))) 
+				print("The webroot directory path {0} does not exist or exists not as a directory. ".format(repr(self.__webrootDirectoryPath))) 
 		else:
-			print("Please compile the CPP before compressing the webroot folder. ")
+			print("Please compile the CPP before compressing the webroot directory. ")
 		return False
 	def checkShell(self:object) -> bool: # 0b000???11 | 0b00100000 -> 0b001???11
 		if self.__flag & 0b00000010 and self.__flag & 0b00000001:
@@ -718,14 +1034,12 @@ class RegularUpdater:
 					length, successCount = len(str(totalCount)), 0
 					for i, filePath in enumerate(filePaths, start = 1):
 						try:
-							result = run(
-								("bash" if "build.sh" == basename(filePath) else "sh", "-n", filePath), capture_output = True, text = True, timeout = self.__executionTimeout
-							)
+							result = self.__subprocessRunner.run(("sh", "-n", filePath))
 							if Status.EXIT_SUCCESS == result.returncode:
 								successCount += 1
-								print("[{{0:0>{0}}}] {{1}} -> Passed (sh/bash)".format(length).format(i, repr(filePath)))
+								print("[{{0:0>{0}}}] {{1}} -> Passed (sh)".format(length).format(i, repr(filePath)))
 							else:
-								print("[{{0:0>{0}}}] {{1}} -> Failed (sh/bash) -> {{2}}".format(length).format(i, repr(filePath), result))
+								print("[{{0:0>{0}}}] {{1}} -> Failed (sh) -> {{2}}".format(length).format(i, repr(filePath), result))
 						except TimeoutExpired as e:
 							print("[{{0:0>{0}}}] {{1}} -> Failed (sh) -> {{2}}".format(length).format(i, repr(filePath), {
 								"cmd":e.cmd, "stderr":e.stderr, "stdout":e.stdout, "timeout":e.timeout
@@ -737,7 +1051,14 @@ class RegularUpdater:
 							contentA = f.read()
 						with open(self.__actionBFilePath, "rb") as f:
 							contentB = f.read()
-						if contentA.replace(b"readonly currentAB=\"A\"", b"readonly currentAB=\"B\"").replace(b"readonly targetAB=\"B\"", b"readonly targetAB=\"A\"") == contentB:
+						if (
+							contentA.count(b"\nreadonly " + RegularUpdater.__CurrentABBytes + b"\"A\"\n") == 1
+							and contentB.count(b"\nreadonly " + RegularUpdater.__CurrentABBytes + b"\"B\"\n") == 1
+							and contentA.replace(
+								b"\nreadonly " + RegularUpdater.__CurrentABBytes + b"\"A\"\n", 
+								b"\nreadonly " + RegularUpdater.__CurrentABBytes + b"\"B\"\n"
+							) == contentB
+						):
 							print("Successfully verified the differences between {0} and {1}. ".format(repr(self.__actionAFilePath), repr(self.__actionBFilePath)))
 							if successCount == totalCount:
 								self.__flag |= 0b00100000
@@ -747,7 +1068,7 @@ class RegularUpdater:
 					except Exception as e:
 						print("Failed to verify the differences between {0} and {1} due to {2}".format(repr(self.__actionAFilePath), repr(self.__actionBFilePath), repr(e)))
 				else:
-					print("The source folder path {0} does not contain any shell scripts. ".format(repr(self.__srcDirectoryPath)))
+					print("The source directory path {0} does not contain any shell scripts. ".format(repr(self.__srcDirectoryPath)))
 			else:
 				print("Skipped checking shell scripts since this is not a Unix-like platform. ")
 		else:
@@ -784,7 +1105,7 @@ class RegularUpdater:
 									if splitext(fileName)[1].lower() not in (".prop", ".sha512"):
 										fileP = join(root, fileName)
 										with open(fileP, "rb") as f:
-											digests.append(sha512(f.read()).hexdigest() + "  " + relpath(fileP, self.__srcDirectoryPath))
+											digests.append(sha512(f.read()).hexdigest() + "  " + relpath(fileP, self.__srcDirectoryPath).replace(sep, "/"))
 							digests.sort()
 							digest = "\n".join(digests)
 						else:
@@ -794,7 +1115,7 @@ class RegularUpdater:
 						print("[{{0:0>{0}}}] \"{{1}}\" -> {{2}}".format(length).format(i, filePath, e))
 						continue
 					try:
-						with open(filePath + ".sha512", "w", encoding = encoding) as f:
+						with open(filePath + ".sha512", "w", encoding = encoding, newline = "\n") as f:
 							f.write(digest)
 						successCount += 1
 						print("[{{0:0>{0}}}] \"{{1}}\" -> {{2}}".format(length).format(i, filePath, digest if digest.isalnum() else digest.split("\n")))
@@ -807,7 +1128,7 @@ class RegularUpdater:
 			else:
 				print("No SHA-512 value files were generated. ")
 		else:
-			print("Please compress the webroot folder and check the shell scripts before updating SHA-512. ")
+			print("Please compress the webroot directory and check the shell scripts before updating SHA-512. ")
 		return False
 	def gitPush(self:object, pushConfirmed:bool = False) -> bool: # 0b10111111 | 0b11000000 -> 0b11111111
 		if (
@@ -815,23 +1136,30 @@ class RegularUpdater:
 			and self.__flag & 0b00000010 and self.__flag & 0b00000001 and self.__flag >> 6 >= 2
 		):
 			self.__flag = self.__flag & 0b00111111 | 0b10000000
-			if "posix" == name:
-				try:
-					if pushConfirmed is True:
-						choice = True
-					else:
-						choice = input("Would you like to upload the files to GitHub via ``git`` [yN]? ").upper() in RegularUpdater.__PositiveAnswers
-				except Exception:
+			if pushConfirmed is True:
+				if "posix" == name:
+					choice = True
+				else:
 					choice = False
+					print("Skipped pushing since this is not a Unix-like platform. ")
 			else:
 				choice = False
-				print("Skipped pushing since this is not a Unix-like platform. ")
+				print("Skipped pushing since the push option was not specified. ")
 			if choice:
 				commitMessage = "Regular Update (HKT {0})".format(datetime.now().strftime("%Y%m%d%H%M%S%f"))
 				print("The commit message is \"{0}\". ".format(commitMessage))
-				commandlines = ("git add .", "git commit -m \"{0}\"".format(commitMessage), "git push")
-				for commandline in commandlines:
-					if system(commandline) != Status.EXIT_SUCCESS:
+				commands = (("git", "add", "."), ("git", "commit", "-m", commitMessage), ("git", "push"))
+				for command in commands:
+					try:
+						result = self.__subprocessRunner.run(command, echoOutput = True)
+						if Status.EXIT_SUCCESS != result.returncode:
+							print("Failed to execute {0} ({1}). ".format(repr(command), result.returncode))
+							return False
+					except TimeoutExpired as e:
+						print("Failed to execute {0} due to {1}. ".format(repr(command), {"cmd": e.cmd, "timeout": e.timeout}))
+						return False
+					except Exception as e:
+						print("Failed to execute {0} due to {1}. ".format(repr(command), repr(e)))
 						return False
 				self.__flag |= 0b11000000
 			return True
@@ -860,37 +1188,76 @@ def main() -> int:
 	cppSourceMainFileName = "generate"
 	extensionsExcluded = (".prop", ".sha512")
 	
+	# Parsing #
+	flag, forceCompilation, pushConfirmed, waitingTime = Parser.parse(argv)
+	Parser.disableConsoleEchoes()
+	
 	# Updating #
 	try:
-		regularUpdater = RegularUpdater(srcDirectoryPath, webrootName, databaseFileName, cppBinaryDirectoryName, actionAFileName, actionBFileName)
-		if regularUpdater.gitPull() and regularUpdater.setPermissions() and regularUpdater.loadDatabase() and regularUpdater.checkDatabase():
-			DatabaseManager.loadCacheFile(cacheFilePath)
-			databaseFlag = (
-				regularUpdater.synchronizeDatabase({"D":selfURL, "M":pluginURL}) and regularUpdater.checkDatabase() and regularUpdater.saveDatabase()
-				and regularUpdater.compileCPP(cppSourceDirectoryPath, cppSourceMainFileName) and regularUpdater.compress(extensionsExcluded)
-			)
-			differenceFlag = regularUpdater.checkShell()
-			if databaseFlag and differenceFlag and regularUpdater.updateSHA512() and regularUpdater.setPermissions() and regularUpdater.gitPush():
-				exitStatus = Status.EXIT_SUCCESS
-			else:
-				exitStatus = Status.EXIT_FAILURE
+		if flag is None:
+			try:
+				regularUpdater = RegularUpdater(srcDirectoryPath, webrootName, databaseFileName, cppBinaryDirectoryName, actionAFileName, actionBFileName)
+				if regularUpdater.gitPull() and regularUpdater.setPermissions() and regularUpdater.loadDatabase() and regularUpdater.checkDatabase():
+					DatabaseManager.loadCacheFile(cacheFilePath)
+					databaseFlag = (
+						regularUpdater.synchronizeDatabase({"D":selfURL, "M":pluginURL}) and regularUpdater.checkDatabase() and regularUpdater.saveDatabase()
+						and regularUpdater.compileCPP(cppSourceDirectoryPath, cppSourceMainFileName, forceCompilation = forceCompilation)
+						and regularUpdater.compress(extensionsExcluded)
+					)
+					differenceFlag = regularUpdater.checkShell()
+					if databaseFlag and differenceFlag and regularUpdater.updateSHA512() and regularUpdater.setPermissions():
+						if not pushConfirmed or regularUpdater.gitPush(pushConfirmed = True):
+							exitStatus = Status.EXIT_SUCCESS
+						else:
+							exitStatus = Status.EXIT_FAILURE
+					else:
+						exitStatus = Status.EXIT_FAILURE
+				else:
+					exitStatus = Status.EXIT_FAILURE
+			except KeyboardInterrupt:
+				print()
+				print("The updating process was interrupted by users. ")
+				exitStatus = Status.EXIT_INTERRUPTED
+			except BaseException as e:
+				print()
+				print("The updating process was interrupted by {0}. ".format(repr(e)))
+				exitStatus = Status.EXIT_SOFTWARE
+		elif Status.EXIT_SUCCESS == flag:
+			exitStatus = flag
 		else:
-			exitStatus = Status.EXIT_FAILURE
-	except KeyboardInterrupt:
-		print()
-		print("The updating process was interrupted by users. ")
-		exitStatus = Status.EXIT_INTERRUPTED
-	except BaseException as e:
-		print()
-		print("The updating process was interrupted by {0}. ".format(repr(e)))
-		exitStatus = Status.EXIT_SOFTWARE
-	
-	# Exit #
-	print("Please press the Enter key to exit ({0}). ".format(exitStatus))
-	try:
-		getpass("")
-	except:
-		print()
+			exitStatus = Status.EXIT_USAGE
+		
+		# Exit #
+		if 0 == waitingTime:
+			print("The execution has finished ({0}). ".format(exitStatus))
+			print()
+		elif isinstance(waitingTime, (float, int)) and 0 < waitingTime < float("inf"):
+			integerTime, timeString = int(waitingTime), str(waitingTime)
+			decimalTime = waitingTime - integerTime
+			if "e" in timeString:
+				timeString = str(integerTime) + ("{0:.9f}".format(decimalTime).strip("0").rstrip(".") if decimalTime >= 1e-9 else "")
+			timeStringLength = len(timeString)
+			print("Please wait {0} second(s) for automatic exit, or exit manually, for example by pressing ``Ctrl + C`` ({1}). ".format(timeString, exitStatus))
+			try:
+				print("\rThe countdown is {0} second(s). ".format(timeString, exitStatus), end = "")
+				sleep(decimalTime)
+				while integerTime >= 1:
+					print("\rThe countdown is {{0:>{0}}} second(s). ".format(timeStringLength).format(integerTime, exitStatus), end = "")
+					sleep(1)
+					integerTime -= 1
+			except:
+				pass
+			print("\rThe countdown is {{0:>{0}}} second(s). ".format(timeStringLength).format(0, exitStatus))
+			print("The execution has finished ({0}). ".format(exitStatus))
+			print()
+		else:
+			print("Please press the Enter key to exit ({0}). ".format(exitStatus))
+			try:
+				getpass("")
+			except:
+				print()
+	finally:
+		Parser.restoreConsoleEchoes()
 	return exitStatus
 
 

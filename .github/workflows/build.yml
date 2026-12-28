@@ -49,7 +49,7 @@ jobs:
           hppFileName="json.hpp"
           hppFilePath="${cppSrcDirectoryPath}/${hppFileName}"
           rm -f "${tmpFilePath}"
-          curl --remove-on-error -fsSL -o "${tmpFilePath}" "https://raw.githubusercontent.com/nlohmann/json/develop/single_include/nlohmann/json.hpp" || true
+          curl --remove-on-error -fsSL -o "${tmpFilePath}" "https://raw.githubusercontent.com/nlohmann/json/HEAD/single_include/nlohmann/json.hpp" || true
           if [[ -f "${tmpFilePath}" ]] && grep -qF 'NLOHMANN_JSON_VERSION' "${tmpFilePath}";
           then
             mv "${tmpFilePath}" "${hppFilePath}"
@@ -60,7 +60,7 @@ jobs:
       - name: Build
         run: |
           cd "${{ github.workspace }}"
-          chmod 744 ./build.sh && ./build.sh
+          chmod 744 ./build.sh && ./build.sh -c
         env:
           TZ: 'Asia/Hong_Kong'
       
