@@ -257,7 +257,7 @@ readonly ZipDirectoryPath="builds"
 readonly ZipFileName="${ModuleName}_v${ModuleVersion}.zip"
 readonly ZipFilePath="${ZipDirectoryPath}/${ZipFileName}"
 
-if [ -d "${SrcDirectoryPath}" ] && [ -d "${SrcDirectoryPath}/META-INF" ] && [ -d "${SrcDirectoryPath}/system" ];
+if [ -d "${SrcDirectoryPath}" ] && [ -d "${SrcDirectoryPath}/META-INF" ];
 then
 	echo "Sources were found to be packed. "
 	if [ -d "${WebrootDirectoryPath}" ];

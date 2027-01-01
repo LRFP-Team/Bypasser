@@ -841,6 +841,14 @@ readonly HmaossV93WhitelistConfigurationFileName=".hmaossV93WhitelistConfigurati
 readonly HmaossV93WhitelistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV93WhitelistConfigurationFileName}"
 readonly HmaossV93BlacklistConfigurationFileName=".hmaossV93BlacklistConfiguration.json"
 readonly HmaossV93BlacklistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV93BlacklistConfigurationFileName}"
+readonly HmaossV94WhitelistConfigurationFileName=".hmaossV94WhitelistConfiguration.json"
+readonly HmaossV94WhitelistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV94WhitelistConfigurationFileName}"
+readonly HmaossV94BlacklistConfigurationFileName=".hmaossV94BlacklistConfiguration.json"
+readonly HmaossV94BlacklistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV94BlacklistConfigurationFileName}"
+readonly HmaossV95WhitelistConfigurationFileName=".hmaossV95WhitelistConfiguration.json"
+readonly HmaossV95WhitelistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV95WhitelistConfigurationFileName}"
+readonly HmaossV95BlacklistConfigurationFileName=".hmaossV95BlacklistConfiguration.json"
+readonly HmaossV95BlacklistConfigurationFilePath="${GenerationOutputDirectoryPath}/${HmaossV95BlacklistConfigurationFileName}"
 readonly PathTesterFileName=".pathTester.sh"
 readonly PathTesterFilePath="${GenerationOutputDirectoryPath}/${PathTesterFileName}"
 readonly DefaultReadTimeout=5
@@ -855,7 +863,7 @@ gapTime=0
 
 generate()
 {
-	set -- -i "${DatabaseFilePath}" -l "Info" -oa92w "${HmaV92WhitelistConfigurationFilePath}" -oa92b "${HmaV92BlacklistConfigurationFilePath}" -oa93w "${HmaV93WhitelistConfigurationFilePath}" -oa93b "${HmaV93BlacklistConfigurationFilePath}" -os93w "${HmaossV93WhitelistConfigurationFilePath}" -os93b "${HmaossV93BlacklistConfigurationFilePath}" -op "${PathTesterFilePath}"
+	set -- -i "${DatabaseFilePath}" -l "Info" -oa92w "${HmaV92WhitelistConfigurationFilePath}" -oa92b "${HmaV92BlacklistConfigurationFilePath}" -oa93w "${HmaV93WhitelistConfigurationFilePath}" -oa93b "${HmaV93BlacklistConfigurationFilePath}" -os93w "${HmaossV93WhitelistConfigurationFilePath}" -os93b "${HmaossV93BlacklistConfigurationFilePath}" -os94w "${HmaossV94WhitelistConfigurationFilePath}" -os94b "${HmaossV94BlacklistConfigurationFilePath}" -os95w "${HmaossV95WhitelistConfigurationFilePath}" -os95b "${HmaossV95BlacklistConfigurationFilePath}" -op "${PathTesterFilePath}"
 	if [ "true" = "${tFlag}" ];
 	then
 		set -- "$@" -ot "${TrickyStoreTargetFilePath}"
@@ -1128,6 +1136,34 @@ then
 			exitStatus=$((exitStatus | 8))
 			echo "Failed to generate the HMA-OSS v93 blacklist configuration JSON file \"${HmaossV93BlacklistConfigurationFilePath}\". "
 		fi
+		if [ -f "${HmaossV94WhitelistConfigurationFilePath}" ];
+		then
+			echo "Successfully generated the HMA-OSS v94 whitelist configuration JSON file \"${HmaossV94WhitelistConfigurationFilePath}\". "
+		else
+			exitStatus=$((exitStatus | 8))
+			echo "Failed to generate the HMA-OSS v94 whitelist configuration JSON file \"${HmaossV94WhitelistConfigurationFilePath}\". "
+		fi
+		if [ -f "${HmaossV94BlacklistConfigurationFilePath}" ];
+		then
+			echo "Successfully generated the HMA-OSS v94 blacklist configuration JSON file \"${HmaossV94BlacklistConfigurationFilePath}\". "
+		else
+			exitStatus=$((exitStatus | 8))
+			echo "Failed to generate the HMA-OSS v94 blacklist configuration JSON file \"${HmaossV94BlacklistConfigurationFilePath}\". "
+		fi
+		if [ -f "${HmaossV95WhitelistConfigurationFilePath}" ];
+		then
+			echo "Successfully generated the HMA-OSS v95 whitelist configuration JSON file \"${HmaossV95WhitelistConfigurationFilePath}\". "
+		else
+			exitStatus=$((exitStatus | 8))
+			echo "Failed to generate the HMA-OSS v95 whitelist configuration JSON file \"${HmaossV95WhitelistConfigurationFilePath}\". "
+		fi
+		if [ -f "${HmaossV95BlacklistConfigurationFilePath}" ];
+		then
+			echo "Successfully generated the HMA-OSS v95 blacklist configuration JSON file \"${HmaossV95BlacklistConfigurationFilePath}\". "
+		else
+			exitStatus=$((exitStatus | 8))
+			echo "Failed to generate the HMA-OSS v95 blacklist configuration JSON file \"${HmaossV95BlacklistConfigurationFilePath}\". "
+		fi
 		if [ -f "${PathTesterFilePath}" ];
 		then
 			echo "Successfully generated the path tester shell script file \"${PathTesterFilePath}\". "
@@ -1331,10 +1367,10 @@ do
 		propertyResettingExitStatus=$?
 		if [ "${EXIT_SUCCESS}" -eq "${propertyResettingExitStatus}" ] && [ "$(getprop "${propertyKey}")" = "${propertyValue}" ];
 		then
-			echo "- The value of \`\`${propertyKey}\`\` was \`\`${propertyGettingStandardOutput}\`\`, which should be and successfully be set to \`\`${propertyValue}\`\`. "
+			echo "- The value of \`\`${propertyKey}\`\` was \"${propertyGettingStandardOutput}\", which should be and successfully be set to \"${propertyValue}\". "
 		else
 			exitStatus=$((exitStatus | 16))
-			echo "- The value of \`\`${propertyKey}\`\` was \`\`${propertyGettingStandardOutput}\`\`, which should be but failed to be set to \`\`${propertyValue}\`\`. "
+			echo "- The value of \`\`${propertyKey}\`\` was \"${propertyGettingStandardOutput}\", which should be but failed to be set to \"${propertyValue}\". "
 		fi
 	fi
 	unset propertyKey
@@ -1348,10 +1384,10 @@ then
 	resetprop "remote_provisioning.hostname" "remoteprovisioning.googleapis.com"
 	if [ "$?" -eq "${EXIT_SUCCESS}" ] && [ "$(getprop "remote_provisioning.hostname")" = "remoteprovisioning.googleapis.com" ];
 	then
-		echo "- Successfully set \`\`remote_provisioning.hostname\`\` to \`\`remoteprovisioning.googleapis.com\`\`. "
+		echo "- Successfully set the value of \`\`remote_provisioning.hostname\`\` to \"remoteprovisioning.googleapis.com\". "
 	else
 		exitStatus=$((exitStatus | 16))
-		echo "- Failed to set \`\`remote_provisioning.hostname\`\` to \`\`remoteprovisioning.googleapis.com\`\`. "
+		echo "- Failed to set the value of \`\`remote_provisioning.hostname\`\` to \"remoteprovisioning.googleapis.com\". "
 	fi
 fi
 propertyToExistFlag=${EXIT_SUCCESS} # will be used to judge whether the VBMeta Fixer module should be installed

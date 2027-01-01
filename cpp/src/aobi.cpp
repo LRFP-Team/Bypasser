@@ -46,9 +46,21 @@ namespace
 	const int MaxTouchSlots = 10;
 	const int AndroidAppUidStart = 10000;
 	const int AndroidUidUserRange = 100000;
-	// Update both values for every C++ source change (major * 1000000 + minor * 1000 + patch).
-	const char* ObiVersionName = "5.5.9";
-	const int ObiVersionCode = 5005009;
+	// Version convention:
+	//   - AobiVersionName: "<activityVersion>.<sceneCount>.<patch>"
+	//       * activityVersion: current activity version from lottery_egg (e.g. "5.6")
+	//       * sceneCount:      number of supported mini-game scenes in this cpp (currently 5:
+	//                          StarMusic, ThrowCake, PuzzleBobble, Minesweeper, MatchHouse)
+	//       * patch:           minor revision number (starts at 0)
+	//   - AobiVersionCode: <activityCode><sceneCount:03d><patch:03d> (e.g. 5.6 -> 506 -> 50600x00y)
+	//       * activityCode:    major * 100 + minor (5.6 -> 506)
+	//       * sceneCount:      3 decimal digits (000-999)
+	//       * patch:           3 decimal digits (000-999)
+	//   - Update rule: on every subsequent change, increment patch (+1) in both VersionName and
+	//     VersionCode, unless sceneCount changes (add/remove supported scene) or the game releases
+	//     a new activity version (in which case update the corresponding segment and reset patch to 0).
+	const char* AobiVersionName = "5.6.5.9";
+	const int AobiVersionCode = 506005009;
 	const std::string OFFICIAL_GAME_PACKAGE = "com.leiting.aobi";
 	const std::set<std::string> CHANNEL_PACKAGE_SUFFIXES =
 	{
@@ -79,10 +91,14 @@ namespace
 
 	enum class LogLevel
 	{
+		Off,
+		Fatal,
 		Error,
 		Warning,
 		Info,
 		Debug,
+		Trace,
+		All,
 	};
 
 	LogLevel gLogLevel = LogLevel::Info;
@@ -101,30 +117,50 @@ namespace
 			{
 				return static_cast<char>(std::tolower(character));
 			});
-		if (normalized == "debug")
+		if (normalized == "all" || normalized == "a")
+		{
+			return LogLevel::All;
+		}
+		if (normalized == "trace" || normalized == "t")
+		{
+			return LogLevel::Trace;
+		}
+		if (normalized == "debug" || normalized == "d")
 		{
 			return LogLevel::Debug;
 		}
-		if (normalized == "info")
+		if (normalized == "info" || normalized == "i")
 		{
 			return LogLevel::Info;
 		}
-		if (normalized == "warning")
+		if (normalized == "warning" || normalized == "warn" || normalized == "w")
 		{
 			return LogLevel::Warning;
 		}
-		if (normalized == "error")
+		if (normalized == "error" || normalized == "err" || normalized == "e")
 		{
 			return LogLevel::Error;
 		}
+		if (normalized == "fatal" || normalized == "critical" || normalized == "f")
+		{
+			return LogLevel::Fatal;
+		}
+		if (normalized == "off" || normalized == "none" || normalized == "o")
+		{
+			return LogLevel::Off;
+		}
 		throw std::runtime_error(
-			"--log-level 只接受 debug、info、warning 或 error（不区分大小写）");
+			"--log-level/--loglevel 只接受 all(a)、trace(t)、debug(d)、info(i)、warning(w)、error(e)、fatal(f) 或 off(o)（不区分大小写）");
 	}
 
 	const char* logLevelName(LogLevel level)
 	{
 		switch (level)
 		{
+		case LogLevel::Off:
+			return "Off";
+		case LogLevel::Fatal:
+			return "Fatal";
 		case LogLevel::Error:
 			return "Error";
 		case LogLevel::Warning:
@@ -133,6 +169,10 @@ namespace
 			return "Info";
 		case LogLevel::Debug:
 			return "Debug";
+		case LogLevel::Trace:
+			return "Trace";
+		case LogLevel::All:
+			return "All";
 		}
 		return "Info";
 	}
@@ -141,6 +181,10 @@ namespace
 	{
 		switch (level)
 		{
+		case LogLevel::Off:
+			return "\033[90m";
+		case LogLevel::Fatal:
+			return "\033[35;1m";
 		case LogLevel::Error:
 			return "\033[31m";
 		case LogLevel::Warning:
@@ -149,6 +193,10 @@ namespace
 			return "\033[32m";
 		case LogLevel::Debug:
 			return "\033[90m";
+		case LogLevel::Trace:
+			return "\033[36m";
+		case LogLevel::All:
+			return "\033[37m";
 		}
 		return "\033[32m";
 	}
@@ -567,33 +615,6 @@ namespace
 		double y = 0.0;
 	};
 
-	struct JitterRange
-	{
-		int minimum = 0;
-		int maximum = 0;
-		int step = 1;
-		bool isPercent = false;
-	};
-
-	struct JitterSelection
-	{
-		std::vector<JitterRange> ranges;
-	};
-
-	enum class JitterUnitMode
-	{
-		OptionalPercent,
-		AlwaysPercent,
-		AbsoluteOnly
-	};
-
-	JitterSelection makeJitterSelection(int minimum, int maximum, bool isPercent)
-	{
-		JitterSelection selection;
-		selection.ranges.push_back(JitterRange{minimum, maximum, 1, isPercent});
-		return selection;
-	}
-
 	struct Options
 	{
 		bool showHelp = false;
@@ -604,12 +625,8 @@ namespace
 		int pid = 0;
 		bool hasUid = false;
 		int uid = -1;
-		JitterSelection jitterTapRadius = makeJitterSelection(0, 2, true);
-		JitterSelection jitterTapDuration = makeJitterSelection(0, 2, true);
-		JitterSelection jitterPressRadius = makeJitterSelection(0, 2, true);
-		JitterSelection jitterPressDuration = makeJitterSelection(0, 2, true);
-		JitterSelection jitterSwipeDistance = makeJitterSelection(0, 2, true);
-		JitterSelection jitterSwipeDegree = makeJitterSelection(0, 2, false);
+		// Enabled by default; passing -j/--jitter with "0" or case-insensitive "false" disables all jitter.
+		bool enableJitter = true;
 		std::vector<std::string> parseWarnings;
 	};
 
@@ -628,6 +645,7 @@ namespace
 		Unknown,
 		StarMusic,
 		ThrowCake,
+		PuzzleBobble,
 		Minesweeper
 	};
 
@@ -673,67 +691,6 @@ namespace
 		return value;
 	}
 
-	// =========================================================================
-	// Random jitter selection & sampling (heaa.cpp set-selection syntax + %)
-	// =========================================================================
-
-	long long jitterRangeValueCount(const JitterRange& range)
-	{
-		if (range.maximum < range.minimum || range.step <= 0)
-		{
-			return 0;
-		}
-		return (static_cast<long long>(range.maximum) - range.minimum) / range.step + 1LL;
-	}
-
-	std::string formatJitterSelection(const JitterSelection& selection)
-	{
-		std::ostringstream output;
-		for (std::size_t index = 0; index < selection.ranges.size(); ++index)
-		{
-			if (index != 0)
-			{
-				output << ',';
-			}
-			const JitterRange& range = selection.ranges[index];
-			const char* suffix = range.isPercent ? "%" : "";
-			if (range.step == 1)
-			{
-				output << range.minimum << suffix;
-				if (range.minimum != range.maximum)
-				{
-					output << '-' << range.maximum << suffix;
-				}
-			}
-			else
-			{
-				output << range.minimum << suffix << ':';
-				if (range.maximum != std::numeric_limits<int>::max())
-				{
-					output << (static_cast<long long>(range.maximum) + 1LL) << suffix;
-				}
-				output << ':' << range.step << suffix;
-			}
-		}
-		return output.str();
-	}
-
-	std::string filterIntegerSelectionCharacters(const std::string& text)
-	{
-		std::string filtered;
-		filtered.reserve(text.size());
-		for (std::size_t i = 0; i < text.size(); ++i)
-		{
-			const char ch = text[i];
-			if ((ch >= '0' && ch <= '9') ||
-				ch == '-' || ch == ':' || ch == ',' || ch == '.')
-			{
-				filtered.push_back(ch);
-			}
-		}
-		return filtered;
-	}
-
 	bool parseSignedDecimalInteger(const std::string& text, long long& value)
 	{
 		if (text.empty())
@@ -751,219 +708,9 @@ namespace
 		return true;
 	}
 
-	bool appendJitterSetFragment(
-		const std::string& fragment,
-		int minimumValue,
-		int maximumValue,
-		bool isPercent,
-		std::vector<JitterRange>& parsedRanges)
-	{
-		std::string expression = fragment;
-		const std::size_t firstDot = expression.find('.');
-		if (firstDot != std::string::npos)
-		{
-			const std::size_t secondDot = expression.find('.', firstDot + 1);
-			if (secondDot != firstDot + 1 ||
-				expression.find('.', secondDot + 1) != std::string::npos)
-			{
-				return false;
-			}
-			expression.replace(firstDot, 2, "-");
-		}
-
-		const auto parseBounded = [&](const std::string& text,
-			long long minimum, long long maximum, long long& value) -> bool
-		{
-			if (text.empty())
-			{
-				return true;
-			}
-			return parseSignedDecimalInteger(text, value) &&
-				value >= minimum && value <= maximum;
-		};
-
-		const std::size_t firstColon = expression.find(':');
-		const std::size_t secondColon = firstColon == std::string::npos
-			? std::string::npos
-			: expression.find(':', firstColon + 1);
-		if (secondColon != std::string::npos &&
-			expression.find(':', secondColon + 1) != std::string::npos)
-		{
-			return false;
-		}
-		if (secondColon != std::string::npos)
-		{
-			if (expression.find('-') != std::string::npos)
-			{
-				return false;
-			}
-			const std::string firstText = trim(expression.substr(0, firstColon));
-			const std::string stopText = trim(expression.substr(
-				firstColon + 1, secondColon - firstColon - 1));
-			const std::string stepText = trim(expression.substr(secondColon + 1));
-
-			long long firstValue = minimumValue;
-			long long stopValue = static_cast<long long>(maximumValue) + 1LL;
-			long long stepValue = 1;
-			if (!parseBounded(firstText, minimumValue, maximumValue, firstValue) ||
-				!parseBounded(stopText, minimumValue,
-					static_cast<long long>(maximumValue) + 1LL, stopValue) ||
-				!parseBounded(stepText, 1, std::numeric_limits<int>::max(), stepValue) ||
-				firstValue >= stopValue)
-			{
-				return false;
-			}
-			parsedRanges.push_back(JitterRange{
-				static_cast<int>(firstValue),
-				static_cast<int>(stopValue - 1LL),
-				static_cast<int>(stepValue),
-				isPercent});
-			return true;
-		}
-
-		if (firstColon != std::string::npos)
-		{
-			if (expression.find('-') != std::string::npos)
-			{
-				return false;
-			}
-			long long firstValue = minimumValue;
-			long long stopValue = static_cast<long long>(maximumValue) + 1LL;
-			const std::string firstText = trim(expression.substr(0, firstColon));
-			const std::string stopText = trim(expression.substr(firstColon + 1));
-			if (!parseBounded(firstText, minimumValue, maximumValue, firstValue) ||
-				!parseBounded(stopText, minimumValue,
-					static_cast<long long>(maximumValue) + 1LL, stopValue) ||
-				firstValue >= stopValue)
-			{
-				return false;
-			}
-			parsedRanges.push_back(JitterRange{
-				static_cast<int>(firstValue),
-				static_cast<int>(stopValue - 1LL),
-				1,
-				isPercent});
-			return true;
-		}
-
-		const std::size_t dash = expression.find('-');
-		if (dash != std::string::npos &&
-			expression.find('-', dash + 1) != std::string::npos)
-		{
-			return false;
-		}
-		if (dash == std::string::npos)
-		{
-			long long value = 0;
-			if (!parseBounded(expression, minimumValue, maximumValue, value))
-			{
-				return false;
-			}
-			parsedRanges.push_back(JitterRange{
-				static_cast<int>(value), static_cast<int>(value), 1, isPercent});
-			return true;
-		}
-
-		const std::string firstText = trim(expression.substr(0, dash));
-		const std::string lastText = trim(expression.substr(dash + 1));
-		long long firstValue = minimumValue;
-		long long lastValue = maximumValue;
-		if (!parseBounded(firstText, minimumValue, maximumValue, firstValue) ||
-			!parseBounded(lastText, minimumValue, maximumValue, lastValue) ||
-			firstValue > lastValue)
-		{
-			return false;
-		}
-		parsedRanges.push_back(JitterRange{
-			static_cast<int>(firstValue),
-			static_cast<int>(lastValue),
-			1,
-			isPercent});
-		return true;
-	}
-
-	JitterSelection parseJitterSelection(
-		const std::string& text,
-		const JitterSelection& defaultValue,
-		JitterUnitMode unitMode,
-		int maxAbsolute,
-		int maxPercent,
-		const std::string& option,
-		std::vector<std::string>& warnings)
-	{
-		std::vector<JitterRange> parsedRanges;
-		std::size_t start = 0;
-		while (start <= text.size())
-		{
-			const std::size_t comma = text.find(',', start);
-			const std::string rawFragment = trim(text.substr(
-				start,
-				comma == std::string::npos ? std::string::npos : comma - start));
-			if (!rawFragment.empty())
-			{
-				const bool hasPercent = rawFragment.find('%') != std::string::npos;
-				const bool isPercent =
-					unitMode == JitterUnitMode::AlwaysPercent ? true :
-					unitMode == JitterUnitMode::AbsoluteOnly ? false :
-					hasPercent;
-				const int maxValue = isPercent ? maxPercent : maxAbsolute;
-				const std::string cleaned = filterIntegerSelectionCharacters(rawFragment);
-				if (!cleaned.empty())
-				{
-					appendJitterSetFragment(cleaned, 0, maxValue, isPercent, parsedRanges);
-				}
-			}
-			if (comma == std::string::npos)
-			{
-				break;
-			}
-			start = comma + 1;
-		}
-
-		if (!parsedRanges.empty())
-		{
-			std::sort(
-				parsedRanges.begin(), parsedRanges.end(),
-				[](const JitterRange& left, const JitterRange& right) -> bool
-				{
-					if (left.isPercent != right.isPercent) return left.isPercent < right.isPercent;
-					if (left.minimum != right.minimum) return left.minimum < right.minimum;
-					return left.step < right.step;
-				});
-			std::vector<JitterRange> mergedRanges;
-			for (std::size_t i = 0; i < parsedRanges.size(); ++i)
-			{
-				const JitterRange& range = parsedRanges[i];
-				if (mergedRanges.empty())
-				{
-					mergedRanges.push_back(range);
-					continue;
-				}
-				JitterRange& previous = mergedRanges.back();
-				const bool samePhase =
-					range.isPercent == previous.isPercent &&
-					range.step == previous.step &&
-					(range.minimum - previous.minimum) % range.step == 0;
-				if (samePhase &&
-					range.minimum <= static_cast<long long>(previous.maximum) + range.step)
-				{
-					previous.maximum = std::max(previous.maximum, range.maximum);
-				}
-				else
-				{
-					mergedRanges.push_back(range);
-				}
-			}
-			JitterSelection result;
-			result.ranges = std::move(mergedRanges);
-			return result;
-		}
-
-		warnings.push_back(
-			"参数 " + option + " 的取值无效（\"" + text + "\"），将使用默认值 " +
-			formatJitterSelection(defaultValue));
-		return defaultValue;
-	}
+	// =========================================================================
+	// Simple uniform jitter helpers (controlled by Options::enableJitter)
+	// =========================================================================
 
 	std::mt19937_64& randomGenerator()
 	{
@@ -980,64 +727,27 @@ namespace
 		return bit(randomGenerator()) == 0 ? -1.0 : 1.0;
 	}
 
-	double sampleJitterValue(const JitterSelection& selection, double percentBase)
+	double sampleUniform(double minVal, double maxVal)
 	{
-		long long totalValues = 0;
-		for (std::size_t i = 0; i < selection.ranges.size(); ++i)
-		{
-			totalValues += jitterRangeValueCount(selection.ranges[i]);
-		}
-		if (totalValues <= 0)
-		{
-			return 0.0;
-		}
-		std::uniform_int_distribution<long long> pick(0, totalValues - 1);
-		long long offset = pick(randomGenerator());
-		for (std::size_t i = 0; i < selection.ranges.size(); ++i)
-		{
-			const JitterRange& range = selection.ranges[i];
-			const long long count = jitterRangeValueCount(range);
-			if (offset < count)
-			{
-				double rawValue = 0.0;
-				if (range.isPercent && range.step == 1 && range.minimum < range.maximum)
-				{
-					std::uniform_real_distribution<double> realDist(
-						static_cast<double>(range.minimum),
-						static_cast<double>(range.maximum));
-					rawValue = realDist(randomGenerator());
-				}
-				else
-				{
-					rawValue = static_cast<double>(range.minimum + offset * range.step);
-				}
-				return range.isPercent ? (percentBase * rawValue / 100.0) : rawValue;
-			}
-			offset -= count;
-		}
-		return 0.0;
+		if (maxVal <= minVal) return minVal;
+		std::uniform_real_distribution<double> dist(minVal, maxVal);
+		return dist(randomGenerator());
 	}
 
-	double sampleJitterRaw(const JitterSelection& selection)
+	double jitterDurationMs(double baseMs, double maxPct)
 	{
-		return sampleJitterValue(selection, 100.0);
-	}
-
-	double jitterDurationMs(double baseMs, const JitterSelection& selection)
-	{
-		const double delta = sampleJitterValue(selection, baseMs);
-		if (delta <= 0.0)
-		{
-			return baseMs;
-		}
+		if (maxPct <= 0.0) return baseMs;
+		const double delta = baseMs * sampleUniform(0.0, maxPct) / 100.0;
 		return std::max(1.0, baseMs + randomSign() * delta);
 	}
 
-	std::int64_t jitterDurationUs(std::int64_t baseUs, const JitterSelection& selection)
+	std::int64_t jitterDurationUs(std::int64_t baseUs, double maxPct)
 	{
+		if (maxPct <= 0.0) return baseUs;
 		const double baseMs = static_cast<double>(baseUs) / 1000.0;
-		const double jitteredMs = jitterDurationMs(baseMs, selection);
-		return std::max<std::int64_t>(1000LL, static_cast<std::int64_t>(std::llround(jitteredMs * 1000.0)));
+		return std::max<std::int64_t>(
+			1000LL,
+			static_cast<std::int64_t>(std::llround(jitterDurationMs(baseMs, maxPct) * 1000.0)));
 	}
 
 	std::int64_t monotonicNowUs()
@@ -1805,11 +1515,15 @@ namespace
 	}
 
 	Point jitterPoint(
-		const Point& point, const ScreenGeometry& geom, const JitterSelection& selection)
+		const Point& point, const ScreenGeometry& geom, double maxRadiusPct)
 	{
+		if (maxRadiusPct <= 0.0)
+		{
+			return point;
+		}
 		const double basePixels = static_cast<double>(std::min(geom.width, geom.height));
-		const double radiusD = sampleJitterValue(selection, basePixels);
-		const int radius = static_cast<int>(std::llround(radiusD));
+		const int radius = static_cast<int>(std::llround(
+			basePixels * sampleUniform(0.0, maxRadiusPct) / 100.0));
 		if (radius <= 0)
 		{
 			return point;
@@ -1829,10 +1543,10 @@ namespace
 		return clampPoint(Point{point.x + dx, point.y + dy}, geom.width, geom.height);
 	}
 
-	Point jitterSwipeVector(const Point& base, const Options& options)
+	Point jitterSwipeVector(const Point& base, double maxDistPct, double maxDeg)
 	{
-		const double distPct = sampleJitterRaw(options.jitterSwipeDistance);
-		const double degAmp = sampleJitterRaw(options.jitterSwipeDegree);
+		const double distPct = maxDistPct > 0.0 ? sampleUniform(0.0, maxDistPct) : 0.0;
+		const double degAmp = maxDeg > 0.0 ? sampleUniform(0.0, maxDeg) : 0.0;
 		if (distPct <= 0.0 && degAmp <= 0.0)
 		{
 			return base;
@@ -1950,6 +1664,26 @@ namespace
 				sleepUntilUs(monotonicNowUs() + holdUs);
 			}
 			up("tap");
+			syncFrame();
+		}
+
+		void fingerDown(const std::string& key, const Point& point)
+		{
+			if (fingerSlots_.find(key) != fingerSlots_.end())
+			{
+				move(key, point);
+			}
+			else
+			{
+				down(key, point);
+			}
+			syncFrame();
+		}
+
+		void fingerUp(const std::string& key)
+		{
+			if (fingerSlots_.find(key) == fingerSlots_.end()) return;
+			up(key);
 			syncFrame();
 		}
 
@@ -2233,6 +1967,8 @@ namespace
 		std::uint64_t end = 0;
 		bool readable = false;
 		bool writable = false;
+		bool hasRssInfo = false;
+		std::uint64_t rssBytes = 0;
 		std::string name;
 	};
 
@@ -2282,6 +2018,50 @@ namespace
 		void refreshMaps()
 		{
 			mappings_.clear();
+			std::ifstream smaps("/proc/" + std::to_string(pid_) + "/smaps");
+			if (smaps)
+			{
+				std::string line;
+				ProcessMapping* current = nullptr;
+				while (std::getline(smaps, line))
+				{
+					unsigned long long start = 0, end = 0, offset = 0, inode = 0;
+					char permissions[5] = {}, device[32] = {};
+					int consumed = 0;
+					if (std::sscanf(line.c_str(), "%llx-%llx %4s %llx %31s %llu %n",
+						&start, &end, permissions, &offset, device, &inode, &consumed) >= 6)
+					{
+						ProcessMapping mapping;
+						mapping.start = start;
+						mapping.end = end;
+						mapping.readable = permissions[0] == 'r';
+						mapping.writable = permissions[1] == 'w';
+						mapping.hasRssInfo = true;
+						mapping.rssBytes = 0;
+						mapping.name = trim(line.substr(static_cast<std::size_t>(consumed)));
+						if (mapping.end > mapping.start)
+						{
+							mappings_.push_back(std::move(mapping));
+							current = &mappings_.back();
+						}
+						else
+						{
+							current = nullptr;
+						}
+						continue;
+					}
+					if (current != nullptr)
+					{
+						unsigned long long kb = 0;
+						if (std::sscanf(line.c_str(), "Rss: %llu kB", &kb) == 1)
+						{
+							current->rssBytes = kb * 1024ULL;
+						}
+					}
+				}
+				if (!mappings_.empty()) return;
+			}
+
 			std::ifstream maps("/proc/" + std::to_string(pid_) + "/maps");
 			if (!maps)
 			{
@@ -2319,6 +2099,7 @@ namespace
 		static bool isCandidateMapping(const ProcessMapping& mapping)
 		{
 			if (!mapping.readable || !mapping.writable) return false;
+			if (mapping.hasRssInfo && mapping.rssBytes == 0) return false;
 			if ((mapping.end - mapping.start) > 256ULL * 1024ULL * 1024ULL) return false;
 			if (mapping.name.empty() || mapping.name == "[heap]") return true;
 			return mapping.name.find("scudo") != std::string::npos ||
@@ -2531,40 +2312,45 @@ namespace
 					for (std::size_t ni = 0; ni < names.size(); ++ni)
 					{
 						const std::string& name = names[ni];
-						if (results.find(name) != results.end()) continue;
+						if (name.empty() || results.find(name) != results.end()) continue;
+						const std::size_t nameLen = name.size();
+						const unsigned char firstByte = static_cast<unsigned char>(name[0]);
 						const std::uint8_t* cursor = buffer.data();
-						const std::uint8_t* end = buffer.data() + total;
-						while (cursor < end)
+						const std::uint8_t* const end = buffer.data() + total;
+						while (cursor + nameLen <= end)
 						{
-							cursor = std::search(
-								cursor, end,
-								reinterpret_cast<const std::uint8_t*>(name.data()),
-								reinterpret_cast<const std::uint8_t*>(name.data() + name.size()));
-							if (cursor == end) break;
-							const std::uint64_t payload =
-								base + static_cast<std::size_t>(cursor - buffer.data());
-							if (payload >= 24)
+							const std::size_t avail = static_cast<std::size_t>((end - nameLen + 1) - cursor);
+							const void* hit = std::memchr(cursor, firstByte, avail);
+							if (hit == nullptr) break;
+							cursor = static_cast<const std::uint8_t*>(hit);
+							if (std::memcmp(cursor, name.data(), nameLen) == 0)
 							{
-								std::uint8_t header[24];
-								std::uint32_t hash = 0, length = 0;
-								if (readBytes(payload - 24, header, 24) &&
-									header[9] == GCSTR_GCT &&
-									readLe(header, 24, 12, hash) &&
-									readLe(header, 24, 16, length) &&
-									length == name.size())
+								const std::uint64_t payload =
+									base + static_cast<std::size_t>(cursor - buffer.data());
+								if (payload >= 24)
 								{
-									LuaStringAddress addr;
-									addr.payload = payload;
-									addr.object = payload - 24;
-									addr.length = length;
-									addr.hash = hash;
-									results[name] = addr;
-									break;
+									std::uint8_t header[24];
+									std::uint32_t hash = 0, length = 0;
+									if (readBytes(payload - 24, header, 24) &&
+										header[9] == GCSTR_GCT &&
+										readLe(header, 24, 12, hash) &&
+										readLe(header, 24, 16, length) &&
+										length == nameLen)
+									{
+										LuaStringAddress addr;
+										addr.payload = payload;
+										addr.object = payload - 24;
+										addr.length = length;
+										addr.hash = hash;
+										results[name] = addr;
+										break;
+									}
 								}
 							}
 							++cursor;
 						}
 					}
+					if (results.size() == names.size()) return results;
 
 					const std::size_t keep = std::min(overlap, total);
 					if (keep != 0)
@@ -6029,12 +5815,16 @@ namespace
 			const std::int64_t swipeUs = static_cast<std::int64_t>(std::llround(SwipeMs * 1000.0));
 			const std::int64_t releaseUs = static_cast<std::int64_t>(std::llround(SwipeReleaseMs * 1000.0));
 
+			// StarMusic default jitter: 0-1% radius/duration/swipe-distance, 0-2 deg swipe-angle
+			const double smPct = options.enableJitter ? 1.0 : 0.0;
+			const double smSwipeDeg = options.enableJitter ? 2.0 : 0.0;
+
 			std::vector<ScheduledOperation> ops;
 			ops.reserve(ordered.size() * 3 + 2);
 			addTap(
 				ops, 0, "start-button",
-				jitterPoint(startPt, geom, options.jitterTapRadius),
-				jitterDurationUs(tapUs, options.jitterTapDuration));
+				jitterPoint(startPt, geom, smPct),
+				jitterDurationUs(tapUs, smPct));
 
 			struct ActiveHold
 			{
@@ -6056,15 +5846,15 @@ namespace
 				{
 					addTap(
 						ops, timeUs, key,
-						jitterPoint(pt, geom, options.jitterTapRadius),
-						jitterDurationUs(tapUs, options.jitterTapDuration));
+						jitterPoint(pt, geom, smPct),
+						jitterDurationUs(tapUs, smPct));
 				}
 				else if (ref.action == ChartAction::SwipeLeft ||
 					ref.action == ChartAction::SwipeRight ||
 					ref.action == ChartAction::SwipeUp)
 				{
-					const Point start = jitterPoint(pt, geom, options.jitterTapRadius);
-					const Point vec = jitterSwipeVector(directionVector(ref.action), options);
+					const Point start = jitterPoint(pt, geom, smPct);
+					const Point vec = jitterSwipeVector(directionVector(ref.action), smPct, smSwipeDeg);
 					addSwipe(ops, timeUs, key, start, vec,
 						geom.width, geom.height, swipeUs, releaseUs, SwipeSteps, true);
 				}
@@ -6073,7 +5863,7 @@ namespace
 					const int holdId = ref.holdId;
 					if (activeHolds.find(holdId) != activeHolds.end())
 						throw std::runtime_error(ctx + " 重复开始 hold_id");
-					const Point pressPt = jitterPoint(pt, geom, options.jitterPressRadius);
+					const Point pressPt = jitterPoint(pt, geom, smPct);
 					activeHolds[holdId] = ActiveHold{ref.point, timeUs, pressPt};
 					ops.push_back(ScheduledOperation{timeUs, OperationType::Down, "hold-" + std::to_string(holdId), pressPt});
 				}
@@ -6096,7 +5886,7 @@ namespace
 					const ActiveHold hold = it->second;
 					const std::int64_t baseHoldUs = std::max<std::int64_t>(1000LL, timeUs - hold.startTimeUs);
 					const std::int64_t endTimeUs =
-						hold.startTimeUs + jitterDurationUs(baseHoldUs, options.jitterPressDuration);
+						hold.startTimeUs + jitterDurationUs(baseHoldUs, smPct);
 					const std::string holdKey = "hold-" + std::to_string(holdId);
 					if (ref.action == ChartAction::HoldEnd)
 					{
@@ -6104,7 +5894,7 @@ namespace
 					}
 					else
 					{
-						const Point vec = jitterSwipeVector(directionVector(ref.action), options);
+						const Point vec = jitterSwipeVector(directionVector(ref.action), smPct, smSwipeDeg);
 						addSwipe(ops, endTimeUs, holdKey, hold.pressPoint, vec,
 							geom.width, geom.height, swipeUs, releaseUs, SwipeSteps, false);
 					}
@@ -6369,6 +6159,11 @@ namespace
 		const double LeadMs = 16.0;
 		const double Tolerance = 0.003;
 		const int PostThrowCooldownMs = 250;
+		const double RecenterDeadzoneX = 35.0;
+		const double RecenterGain = 0.35;
+		const double RecenterTopRRatio = 0.22;
+		const double RecenterMaxBiasX = 50.0;
+		const double RecenterFallbackMaxBiasX = 20.0;
 
 		struct Physics
 		{
@@ -6415,6 +6210,7 @@ namespace
 			bool hasStackInfo = false;
 			double topX = 0.0;
 			double topY = -88.0;
+			bool hasTopR = false;
 			double topR = 200.0;
 
 			bool isSelfRound() const
@@ -6611,7 +6407,7 @@ namespace
 					{
 						const bool okX = readDouble(siTab, "topX", s.topX);
 						const bool okY = readDouble(siTab, "topY", s.topY);
-						readDouble(siTab, "topR", s.topR);
+						s.hasTopR = readDouble(siTab, "topR", s.topR);
 						s.hasStackInfo = okX && okY;
 					}
 				}
@@ -6619,8 +6415,32 @@ namespace
 			return s;
 		}
 
-		double computeTargetPower(const Snapshot& s, const Physics& p, double& flyTimeOut)
+		double computeRecenterBiasX(const Snapshot& s, const Physics& p, double flyTime)
 		{
+			if (!std::isfinite(s.topX) || !std::isfinite(flyTime) || flyTime <= 0.0)
+			{
+				return 0.0;
+			}
+			const double rawCenter = p.localMin + 0.5 * p.powerVxScale * flyTime;
+			const double safeCenterX = std::max(p.localMin, std::min(p.localMax, rawCenter));
+			const double errorX = safeCenterX - s.topX;
+			const double absErrorX = std::fabs(errorX);
+			if (absErrorX <= RecenterDeadzoneX)
+			{
+				return 0.0;
+			}
+			const double maxBiasX = (s.hasTopR && s.topR > 0.0)
+				? std::min(RecenterMaxBiasX, s.topR * RecenterTopRRatio)
+				: RecenterFallbackMaxBiasX;
+			const double excess = absErrorX - RecenterDeadzoneX;
+			const double mag = std::min(maxBiasX, excess * RecenterGain);
+			return errorX > 0.0 ? mag : -mag;
+		}
+
+		double computeTargetPower(
+			const Snapshot& s, const Physics& p, double& flyTimeOut, double& biasXOut)
+		{
+			biasXOut = 0.0;
 			const double dy = s.topY - p.cakeInitY;
 			const double tPeak = (-p.vy0) / p.gravity;
 			const double disc = tPeak * tPeak + (2.0 * dy) / p.gravity;
@@ -6631,7 +6451,8 @@ namespace
 				flyTimeOut *= s.isHighFrameRate ? p.endlessHighFpsScale : p.endlessLowFpsScale;
 			}
 			if (flyTimeOut <= 0.0) return -1.0;
-			const double desiredDist = s.topX - p.localMin;
+			biasXOut = computeRecenterBiasX(s, p, flyTimeOut);
+			const double desiredDist = (s.topX + biasXOut) - p.localMin;
 			const double requiredVx = desiredDist / flyTimeOut;
 			return (requiredVx - s.curWind * p.windVxScale) / p.powerVxScale;
 		}
@@ -6703,7 +6524,8 @@ namespace
 			if (options.dryRun)
 			{
 				double ft = 0.0;
-				const double tp = computeTargetPower(initSnap, phys, ft);
+				double biasX = 0.0;
+				const double tp = computeTargetPower(initSnap, phys, ft, biasX);
 				const bool initReady =
 					initSnap.hasCurPower && initSnap.hasPowerDir && initSnap.hasPowerSpeed &&
 					initSnap.hasStackInfo && initSnap.hasCake && !initSnap.hasInput &&
@@ -6722,8 +6544,11 @@ namespace
 					<< ", waitingUpdate=" << initSnap.waitingUpdate
 					<< ", timeOver=" << initSnap.timeOver
 					<< ", isGameOver=" << initSnap.isGameOver
+					<< ", hasTopR=" << initSnap.hasTopR
+					<< ", topR=" << initSnap.topR
 					<< ", ready=" << initReady << '\n';
 				std::cout << "dry-run: topX=" << initSnap.topX << ", topY=" << initSnap.topY
+					<< ", biasX=" << std::setprecision(1) << biasX
 					<< ", flyTime=" << std::setprecision(5) << ft
 					<< " s, targetPower=" << tp
 					<< ", curPower=" << initSnap.curPower << " (dir=" << initSnap.powerDir
@@ -6857,7 +6682,8 @@ namespace
 				}
 
 				double flyTime = 0.0;
-				const double rawTarget = computeTargetPower(snap, phys, flyTime);
+				double biasX = 0.0;
+				const double rawTarget = computeTargetPower(snap, phys, flyTime, biasX);
 				if (!std::isfinite(rawTarget) || flyTime <= 0.0) { ::usleep(PollUs); continue; }
 				const double target = std::max(0.01, std::min(0.99, rawTarget));
 
@@ -6868,6 +6694,7 @@ namespace
 						<< " 回合" << snap.curRoundIndex << "] wind="
 						<< std::fixed << std::setprecision(1) << snap.curWind
 						<< " topX=" << snap.topX << " topY=" << snap.topY
+						<< " biasX=" << biasX
 						<< " -> targetPower=" << std::setprecision(4) << target << '\n';
 					loggedPlan = true;
 				}
@@ -6912,8 +6739,9 @@ namespace
 					const bool withinTol = std::fabs(pred - target) <= Tolerance;
 					if (crossed || withinTol)
 					{
-						const Point tapPt = jitterPoint(clickPt, geom, options.jitterTapRadius);
-						const double tapMs = jitterDurationMs(TapMs, options.jitterTapDuration);
+						const double defPct = options.enableJitter ? 2.0 : 0.0;
+						const Point tapPt = jitterPoint(clickPt, geom, defPct);
+						const double tapMs = jitterDurationMs(TapMs, defPct);
 						device.tap(tapPt, tapMs);
 						++throwsCompleted;
 						std::cout << "触发投掷 #" << throwsCompleted
@@ -7735,9 +7563,10 @@ namespace
 					{
 						throw std::runtime_error("棋盘尚未开局，但未找到中央首击格");
 					}
+					const double defPct = options.enableJitter ? 2.0 : 0.0;
 					const Point pt = jitterPoint(
-						cellCenter(openingId, geom), geom, options.jitterTapRadius);
-					const double tapMs = jitterDurationMs(TapMs, options.jitterTapDuration);
+						cellCenter(openingId, geom), geom, defPct);
+					const double tapMs = jitterDurationMs(TapMs, defPct);
 					std::cout << "棋盘未开局，首击中央格 id=" << openingId
 						<< " (" << pt.x << ',' << pt.y << ", "
 						<< std::fixed << std::setprecision(1) << tapMs << "ms)\n";
@@ -7762,9 +7591,10 @@ namespace
 					std::cout << "所有安全格已点击完成\n";
 					break;
 				}
+				const double defPct = options.enableJitter ? 2.0 : 0.0;
 				const Point pt = jitterPoint(
-					cellCenter(id, geom), geom, options.jitterTapRadius);
-				const double tapMs = jitterDurationMs(TapMs, options.jitterTapDuration);
+					cellCenter(id, geom), geom, defPct);
+				const double tapMs = jitterDurationMs(TapMs, defPct);
 				std::cout << "点击安全格 id=" << id
 					<< " (row=" << cells[id].row << ", col=" << cells[id].column
 					<< ", bombCount=" << cells[id].bombCount
@@ -7779,13 +7609,5717 @@ namespace
 	} // namespace Minesweeper
 
 	// =========================================================================
+	// Scene 4: PuzzleBobble (泡泡龙)
+	// =========================================================================
+
+	namespace PuzzleBobble
+	{
+		constexpr int MaxWidth = 9;
+		constexpr int MaxHeight = 13;
+		constexpr int MaxCells = MaxWidth * MaxHeight; // 117
+		const PercentPoint BtnLeftPercent = {12.05, 83.39};
+		const PercentPoint BtnRightPercent = {22.62, 83.40};
+		const PercentPoint BtnSkill1Percent = {77.09, 82.63};
+		const PercentPoint BtnSendPercent = {85.73, 83.72};
+
+		const int PollUs = 1000;
+		const int WaitViewTimeoutMs = 20000;
+		const double StepTapMs = 35.0;
+		const double SendTapMs = 28.0;
+		const double SkillTapMs = 32.0;
+		const double HoldThresholdSec = 0.15;
+		const double HoldRampSec = 0.50;
+		const double HoldMinRate = 30.0;
+		const double HoldMaxRate = 60.0;
+		const double HoldLeadSec = 0.020;
+		const double SweepStepDeg = 0.25;
+		const double LookaheadSweepStepDeg = 1.0;
+		const int MaxAimAdjustsPerShot = 5;
+
+		struct PhysicsParams
+		{
+			int width = 9;
+			int height = 13;
+			double radius = 22.0;
+			double diameter = 44.0;
+			double yPositionScale = 1.75;
+			double decisionYScale = 0.875;
+			double minPointX = 66.0;
+			double maxPointX = 440.0;
+			double minPointY = -35.2;
+			double updateInterval = 3.0;
+			double originX = 262.9;
+			double originY = -640.8;
+			double leftLimit = -65.0;
+			double rightLimit = 65.0;
+			double stepSpeed = 1.7;
+
+			int totalCells() const { return width * height; }
+			int safeMaxIndex() const { return width * std::max(1, height - 2); }
+		};
+
+		struct BoardState
+		{
+			int width = 9;
+			int height = 13;
+			bool isSwapParity = false;
+			std::array<int, MaxCells + 1> cells{};
+
+			BoardState() { cells.fill(-1); }
+
+			int totalCells() const { return width * height; }
+			int safeMaxIndex() const { return width * std::max(1, height - 2); }
+
+			std::uint64_t hash() const
+			{
+				std::uint64_t h = 14695981039346656037ULL;
+				h ^= isSwapParity ? 1ULL : 0ULL;
+				h *= 1099511628211ULL;
+				const int total = std::min(MaxCells, totalCells());
+				for (int i = 1; i <= total; ++i)
+				{
+					h ^= static_cast<std::uint64_t>(static_cast<std::uint32_t>(cells[i] + 16));
+					h *= 1099511628211ULL;
+				}
+				return h;
+			}
+		};
+
+		struct Snapshot
+		{
+			bool viewActive = false;
+			bool isStart = false;
+			bool isGameOver = false;
+			bool isDead = false;
+			bool isPause = false;
+			bool firing = false;
+			bool isPlaying = false;
+			bool queueEmpty = true;
+			bool hasBoard = false;
+			bool hasAngle = false;
+			bool hasOrigin = false;
+
+			PhysicsParams phys;
+			BoardState board;
+
+			double curAngle = 0.0;
+			double pressTime = 0.0;
+			bool isPressLeft = false;
+			bool isPressRight = false;
+
+			int curBubbleType = 0;
+			int nextBubbleType = 0;
+			int countOfBallType = 6;
+			int tick = 0;
+			int nextAddTick = 0;
+			int score = 0;
+
+			int skill1Id = 2; // 1 = bomb (7), 2 = rainbow/universal (8)
+			int skill1Point = 0;
+			int skill1Need = 150;
+			bool skill1Ready = false;
+
+			bool isEnded() const
+			{
+				return isGameOver || isDead || !isStart;
+			}
+
+			bool isReady() const
+			{
+				return viewActive && isStart && !isGameOver && !isDead && !isPause &&
+					!firing && !isPlaying && queueEmpty && hasBoard && hasAngle &&
+					curBubbleType > 0;
+			}
+		};
+
+		struct CachedHandles
+		{
+			std::uint64_t presentor = 0;
+			std::uint64_t opView = 0;
+			std::uint64_t myGameView = 0;
+			std::uint64_t mgr = 0;
+			std::uint64_t userMgr = 0;
+			std::uint64_t mapTab = 0;
+			std::uint64_t posTab = 0;
+			std::uint64_t physicsTab = 0;
+			std::uint64_t pointTab = 0;
+			std::uint64_t queueTab = 0;
+			std::uint64_t syncTab = 0;
+			std::uint64_t skillPointTab = 0;
+		};
+
+		bool isViewOpen(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			if (viewMgrInstance == 0 ||
+				strs.find("_views") == strs.end() ||
+				strs.find("PuzzleBobbleGameView") == strs.end())
+			{
+				return false;
+			}
+			std::uint64_t viewsDictVal = 0, viewsDict = 0;
+			std::uint64_t presVal = 0, presentor = 0;
+			if (!mem.tableFind(viewMgrInstance, strs.at("_views"), viewsDictVal) ||
+				!LuaMemory::decodeTable(viewsDictVal, viewsDict) ||
+				!mem.tableFind(viewsDict, strs.at("PuzzleBobbleGameView"), presVal) ||
+				!LuaMemory::decodeTable(presVal, presentor))
+			{
+				return false;
+			}
+			if (strs.find("_status") != strs.end())
+			{
+				std::uint64_t stVal = 0;
+				double stNum = 0.0;
+				if (mem.tableFind(presentor, strs.at("_status"), stVal) &&
+					LuaMemory::decodeNumber(stVal, stNum) &&
+					static_cast<int>(std::llround(stNum)) != 3)
+				{
+					return false;
+				}
+			}
+			std::uint64_t pViewsVal = 0, pViews = 0, vVal = 0, vTab = 0;
+			return mem.tableFind(presentor, strs.at("_views"), pViewsVal) &&
+				LuaMemory::decodeTable(pViewsVal, pViews) &&
+				mem.tableArrayGet(pViews, 1, vVal) &&
+				LuaMemory::decodeTable(vVal, vTab);
+		}
+
+		bool resolveHandles(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			std::uint64_t ctrlInstance,
+			const std::map<std::string, LuaStringAddress>& strs,
+			CachedHandles& h)
+		{
+			h = CachedHandles{};
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			auto findTab = [&](std::uint64_t tab, const std::string& k, std::uint64_t& out) -> bool
+			{
+				std::uint64_t raw = 0;
+				return tab != 0 && has(k) && mem.tableFind(tab, strs.at(k), raw) &&
+					LuaMemory::decodeTable(raw, out);
+			};
+
+			std::uint64_t viewsDict = 0;
+			if (!findTab(viewMgrInstance, "_views", viewsDict) ||
+				!findTab(viewsDict, "PuzzleBobbleGameView", h.presentor))
+			{
+				return false;
+			}
+
+			findTab(h.presentor, "opView", h.opView);
+			findTab(h.presentor, "myGameView", h.myGameView);
+			std::uint64_t pViews = 0;
+			if (findTab(h.presentor, "_views", pViews))
+			{
+				std::uint64_t raw = 0;
+				if (h.opView == 0 && mem.tableArrayGet(pViews, 2, raw))
+				{
+					LuaMemory::decodeTable(raw, h.opView);
+				}
+				if (h.myGameView == 0 && mem.tableArrayGet(pViews, 5, raw))
+				{
+					LuaMemory::decodeTable(raw, h.myGameView);
+				}
+				if (h.userMgr == 0)
+				{
+					std::uint64_t mainView = 0;
+					if (mem.tableArrayGet(pViews, 1, raw) && LuaMemory::decodeTable(raw, mainView))
+					{
+						findTab(mainView, "userMgr", h.userMgr);
+						findTab(mainView, "mgr", h.mgr);
+					}
+				}
+			}
+
+			if (ctrlInstance != 0)
+			{
+				std::uint64_t ctrlMgr = 0;
+				if (findTab(ctrlInstance, "mgr", ctrlMgr))
+				{
+					h.mgr = ctrlMgr;
+					std::uint64_t uData = 0;
+					if (findTab(ctrlMgr, "userPlayerGameData", uData))
+					{
+						h.userMgr = uData;
+					}
+				}
+			}
+			if (h.userMgr == 0 && h.opView != 0)
+			{
+				findTab(h.opView, "userMgr", h.userMgr);
+			}
+			if (h.userMgr == 0) return false;
+
+			findTab(h.userMgr, "map", h.mapTab);
+			findTab(h.userMgr, "pos", h.posTab);
+			findTab(h.userMgr, "physics", h.physicsTab);
+			findTab(h.userMgr, "point", h.pointTab);
+			findTab(h.userMgr, "queue", h.queueTab);
+			findTab(h.userMgr, "sync", h.syncTab);
+			findTab(h.userMgr, "skillPointComp", h.skillPointTab);
+			return h.mapTab != 0 && h.posTab != 0 && h.physicsTab != 0 && h.pointTab != 0;
+		}
+
+		bool readLiveAngle(
+			const LuaMemory& mem,
+			const CachedHandles& h,
+			const std::map<std::string, LuaStringAddress>& strs,
+			double& curAngleOut,
+			double& pressTimeOut)
+		{
+			if (h.pointTab == 0 || strs.find("curAngle") == strs.end()) return false;
+			std::uint64_t raw = 0;
+			if (!mem.tableFind(h.pointTab, strs.at("curAngle"), raw) ||
+				!LuaMemory::decodeNumber(raw, curAngleOut))
+			{
+				return false;
+			}
+			pressTimeOut = 0.0;
+			if (h.opView != 0 && strs.find("pressTime") != strs.end() &&
+				mem.tableFind(h.opView, strs.at("pressTime"), raw))
+			{
+				LuaMemory::decodeNumber(raw, pressTimeOut);
+			}
+			return true;
+		}
+
+		Snapshot readSnapshot(
+			const LuaMemory& mem,
+			const CachedHandles& h,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			Snapshot s;
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			auto readDouble = [&](std::uint64_t tab, const std::string& k, double& out) -> bool
+			{
+				std::uint64_t raw = 0;
+				return tab != 0 && has(k) && mem.tableFind(tab, strs.at(k), raw) &&
+					LuaMemory::decodeNumber(raw, out);
+			};
+			auto readInt = [&](std::uint64_t tab, const std::string& k, int& out) -> bool
+			{
+				double d = 0.0;
+				if (!readDouble(tab, k, d)) return false;
+				out = static_cast<int>(std::llround(d));
+				return true;
+			};
+			auto readBool = [&](std::uint64_t tab, const std::string& k, bool& out) -> bool
+			{
+				std::uint64_t raw = 0;
+				return tab != 0 && has(k) && mem.tableFind(tab, strs.at(k), raw) &&
+					LuaMemory::decodeBoolean(raw, out);
+			};
+			auto findTab = [&](std::uint64_t tab, const std::string& k, std::uint64_t& out) -> bool
+			{
+				std::uint64_t raw = 0;
+				return tab != 0 && has(k) && mem.tableFind(tab, strs.at(k), raw) &&
+					LuaMemory::decodeTable(raw, out);
+			};
+
+			if (h.presentor != 0)
+			{
+				int st = 3;
+				if (readInt(h.presentor, "_status", st))
+				{
+					s.viewActive = (st == 3);
+				}
+				else
+				{
+					s.viewActive = true;
+				}
+			}
+			if (h.mgr != 0)
+			{
+				readBool(h.mgr, "isStart", s.isStart);
+			}
+			else
+			{
+				s.isStart = s.viewActive;
+			}
+
+			if (h.opView != 0)
+			{
+				readBool(h.opView, "isGameOver", s.isGameOver);
+				readBool(h.opView, "firing", s.firing);
+				readDouble(h.opView, "pressTime", s.pressTime);
+				readBool(h.opView, "isPressLeft", s.isPressLeft);
+				readBool(h.opView, "isPressRight", s.isPressRight);
+				std::uint64_t ptTab = 0;
+				if (findTab(h.opView, "_pointPos", ptTab))
+				{
+					double ox = 0.0, oy = 0.0;
+					if (readDouble(ptTab, "x", ox) && readDouble(ptTab, "y", oy))
+					{
+						s.phys.originX = ox;
+						s.phys.originY = oy;
+						s.hasOrigin = true;
+					}
+				}
+			}
+			if (h.myGameView != 0)
+			{
+				readBool(h.myGameView, "isPlaying", s.isPlaying);
+			}
+
+			if (h.userMgr != 0)
+			{
+				readInt(h.userMgr, "curBubbleType", s.curBubbleType);
+				readInt(h.userMgr, "nextBubbleType", s.nextBubbleType);
+				readInt(h.userMgr, "countOfBallType", s.countOfBallType);
+				readBool(h.userMgr, "isPause", s.isPause);
+				readInt(h.userMgr, "tick", s.tick);
+				readInt(h.userMgr, "nextAddTick", s.nextAddTick);
+
+				std::uint64_t scoreTab = 0;
+				if (findTab(h.userMgr, "score", scoreTab))
+				{
+					int obsVal = 0, obsKey = 0;
+					if (readInt(scoreTab, "_obscuredValue", obsVal) &&
+						readInt(scoreTab, "_obscuredKey", obsKey))
+					{
+						s.score = obsVal - obsKey;
+					}
+				}
+
+				std::uint64_t lvlTab = 0;
+				if (findTab(h.userMgr, "levelInfo", lvlTab))
+				{
+					std::uint64_t elem = 0;
+					double v = 0.0;
+					if (mem.tableArrayGet(lvlTab, 6, elem) && LuaMemory::decodeNumber(elem, v))
+					{
+						const int sid = static_cast<int>(std::llround(v));
+						if (sid == 1 || sid == 2) s.skill1Id = sid;
+					}
+				}
+			}
+
+			if (h.syncTab != 0)
+			{
+				readBool(h.syncTab, "isDead", s.isDead);
+				int syncScore = 0;
+				if (readInt(h.syncTab, "score", syncScore) && syncScore >= 0)
+				{
+					s.score = syncScore;
+				}
+			}
+
+			if (h.queueTab != 0)
+			{
+				int curPt = 1, qLen = 0;
+				if (readInt(h.queueTab, "curPoint", curPt) && readInt(h.queueTab, "len", qLen))
+				{
+					s.queueEmpty = (curPt > qLen);
+				}
+			}
+
+			if (h.pointTab != 0)
+			{
+				s.hasAngle = readDouble(h.pointTab, "curAngle", s.curAngle);
+				readDouble(h.pointTab, "speed", s.phys.stepSpeed);
+				readDouble(h.pointTab, "leftLimit", s.phys.leftLimit);
+				readDouble(h.pointTab, "rightLimit", s.phys.rightLimit);
+			}
+
+			if (h.posTab != 0)
+			{
+				readInt(h.posTab, "width", s.phys.width);
+				readInt(h.posTab, "height", s.phys.height);
+				readDouble(h.posTab, "radius", s.phys.radius);
+				readDouble(h.posTab, "diameter", s.phys.diameter);
+				readDouble(h.posTab, "yPositionScale", s.phys.yPositionScale);
+				readDouble(h.posTab, "_decisionYScale", s.phys.decisionYScale);
+				readBool(h.posTab, "isSwapParity", s.board.isSwapParity);
+			}
+
+			if (h.physicsTab != 0)
+			{
+				readDouble(h.physicsTab, "minPointX", s.phys.minPointX);
+				readDouble(h.physicsTab, "maxPointX", s.phys.maxPointX);
+				readDouble(h.physicsTab, "minPointY", s.phys.minPointY);
+				readDouble(h.physicsTab, "updateInterval", s.phys.updateInterval);
+			}
+
+			if (h.skillPointTab != 0)
+			{
+				const std::string skillKey =
+					(s.skill1Id == 1) ? "skillBoomBobble" : "skillUniversalBobble";
+				std::uint64_t ptMap = 0, needMap = 0;
+				if (findTab(h.skillPointTab, "_pointMap", ptMap) &&
+					findTab(h.skillPointTab, "_needPointMap", needMap))
+				{
+					readInt(ptMap, skillKey, s.skill1Point);
+					readInt(needMap, skillKey, s.skill1Need);
+					s.skill1Ready = (s.skill1Need > 0 && s.skill1Point >= s.skill1Need);
+				}
+			}
+
+			s.phys.width = std::max(1, std::min(MaxWidth, s.phys.width));
+			s.phys.height = std::max(3, std::min(MaxHeight, s.phys.height));
+			s.board.width = s.phys.width;
+			s.board.height = s.phys.height;
+
+			std::uint64_t dataListTab = 0;
+			if (findTab(h.mapTab, "dataList", dataListTab))
+			{
+				std::uint64_t arrAddr = 0, nodeAddr = 0;
+				std::uint32_t asize = 0, hmask = 0;
+				const int total = s.board.totalCells();
+				if (mem.tableHeader(dataListTab, arrAddr, nodeAddr, asize, hmask) &&
+					LuaMemory::isPlausibleAddress(arrAddr, static_cast<std::uint64_t>(total + 1) * 8ULL) &&
+					asize > static_cast<std::uint32_t>(total))
+				{
+					std::array<std::uint64_t, MaxCells + 1> rawVals{};
+					if (mem.readBytes(arrAddr, rawVals.data(), static_cast<std::size_t>(total + 1) * 8U))
+					{
+						for (int i = 1; i <= total; ++i)
+						{
+							double d = -1.0;
+							if (LuaMemory::decodeNumber(rawVals[i], d))
+							{
+								s.board.cells[i] = static_cast<int>(std::llround(d));
+							}
+							else
+							{
+								s.board.cells[i] = -1;
+							}
+						}
+						s.hasBoard = true;
+					}
+				}
+			}
+			return s;
+		}
+
+		// =====================================================================
+		// Exact 1:1 Physics & Hex-Grid Rules Replica
+		// =====================================================================
+
+		struct ObstacleCircle
+		{
+			double x = 0.0;
+			double y = 0.0;
+			int id = 0;
+		};
+
+		void cellWorldPos(
+			int idx,
+			bool isSwapParity,
+			const PhysicsParams& p,
+			double& outX,
+			double& outY)
+		{
+			const int row = (idx - 1) / p.width + 1;
+			const int col = (idx - 1) % p.width + 1;
+			const bool isDouble = ((row % 2) == 0) != isSwapParity;
+			outX = static_cast<double>(col) * p.radius * 2.0 +
+				(isDouble ? p.radius : 0.0) + p.radius;
+			outY = -static_cast<double>(row) * p.radius * p.yPositionScale - p.radius;
+		}
+
+		int getNearestIndex(
+			double x,
+			double y,
+			bool isSwapParity,
+			const PhysicsParams& p)
+		{
+			const int row = static_cast<int>(
+				std::floor((-y) / (p.diameter * p.decisionYScale)));
+			const bool isDouble = ((row % 2) == 0) != isSwapParity;
+			int col = isDouble
+				? static_cast<int>(std::floor(x / p.diameter - 0.5))
+				: static_cast<int>(std::floor(x / p.diameter));
+			col = std::max(1, std::min(p.width, col));
+			return (row - 1) * p.width + col;
+		}
+
+		void buildObstacles(
+			const BoardState& board,
+			const PhysicsParams& p,
+			std::vector<ObstacleCircle>& out)
+		{
+			out.clear();
+			const int total = board.totalCells();
+			out.reserve(static_cast<std::size_t>(total));
+			for (int i = 1; i <= total; ++i)
+			{
+				if (board.cells[i] > 0)
+				{
+					ObstacleCircle c;
+					c.id = i;
+					cellWorldPos(i, board.isSwapParity, p, c.x, c.y);
+					out.push_back(c);
+				}
+			}
+		}
+
+		struct RayResult
+		{
+			int landIdx = -1;
+			int hitId = -1;
+			int bounces = 0;
+			bool valid = false;
+		};
+
+		RayResult simulateRay(
+			const BoardState& board,
+			const std::vector<ObstacleCircle>& obstacles,
+			const PhysicsParams& p,
+			double angleDeg)
+		{
+			RayResult res;
+			const double pi = std::acos(-1.0);
+			const double rad = angleDeg * pi / 180.0;
+			double vx = std::sin(rad);
+			const double vy = std::fabs(std::cos(rad));
+			if (vy < 1e-6) return res;
+
+			const double dyTotal = p.minPointY - p.originY;
+			const int steps = std::min(
+				1000,
+				static_cast<int>(std::floor(dyTotal / (p.updateInterval * vy))) + 10);
+			if (steps <= 0) return res;
+
+			const double rSum = p.radius + (p.radius - 2.0); // 22 + 20 = 42 (matches setData)
+			const double rSumSq = rSum * rSum;
+			const int total = board.totalCells();
+
+			double x = p.originX;
+			double y = p.originY;
+
+			int gridPath[1024];
+			int pathLen = 0;
+			gridPath[pathLen++] = getNearestIndex(x, y, board.isSwapParity, p);
+
+			for (int step = 1; step <= steps; ++step)
+			{
+				x += p.updateInterval * vx;
+				y += p.updateInterval * vy;
+
+				const int curIdx = getNearestIndex(x, y, board.isSwapParity, p);
+				if (curIdx != gridPath[pathLen - 1] && pathLen < 1024)
+				{
+					gridPath[pathLen++] = curIdx;
+				}
+
+				if (x < p.minPointX)
+				{
+					x = 2.0 * p.minPointX - x;
+					vx = -vx;
+					++res.bounces;
+				}
+				else if (x > p.maxPointX)
+				{
+					x = 2.0 * p.maxPointX - x;
+					vx = -vx;
+					++res.bounces;
+				}
+
+				// Match doPhysicsTest: iterate from testLength down to 1
+				int hitObsId = -1;
+				for (int oi = static_cast<int>(obstacles.size()) - 1; oi >= 0; --oi)
+				{
+					const double dx = x - obstacles[static_cast<std::size_t>(oi)].x;
+					if (dx > rSum || dx < -rSum) continue;
+					const double dy = y - obstacles[static_cast<std::size_t>(oi)].y;
+					if (dy > rSum || dy < -rSum) continue;
+					if (dx * dx + dy * dy <= rSumSq)
+					{
+						hitObsId = obstacles[static_cast<std::size_t>(oi)].id;
+						break;
+					}
+				}
+
+				if (hitObsId > 0)
+				{
+					int k = pathLen - 1;
+					int land = gridPath[k];
+					while (land >= 1 && land <= total && board.cells[land] > 0 && k > 0)
+					{
+						--k;
+						land = gridPath[k];
+					}
+					res.hitId = hitObsId;
+					res.landIdx = land;
+					res.valid = (land >= 1 && land <= total && board.cells[land] <= 0);
+					return res;
+				}
+
+				if (std::fabs(y - p.minPointY) <= p.radius)
+				{
+					int k = pathLen - 1;
+					int land = gridPath[k];
+					while (land >= 1 && land <= total && board.cells[land] > 0 && k > 0)
+					{
+						--k;
+						land = gridPath[k];
+					}
+					res.hitId = -1;
+					res.landIdx = land;
+					res.valid = (land >= 1 && land <= total && board.cells[land] <= 0);
+					return res;
+				}
+			}
+			return res;
+		}
+
+		int getHexNeighbors(
+			int idx,
+			bool isSwapParity,
+			int width,
+			int height,
+			int outNeighbors[6])
+		{
+			const int row = (idx - 1) / width + 1;
+			const int col = (idx - 1) % width + 1;
+			const bool isDouble = ((row % 2) == 0) != isSwapParity;
+			static const int singleDr[6] = {-1, -1, 0, 0, 1, 1};
+			static const int singleDc[6] = {-1, 0, -1, 1, -1, 0};
+			static const int doubleDr[6] = {-1, -1, 0, 0, 1, 1};
+			static const int doubleDc[6] = {0, 1, -1, 1, 0, 1};
+			const int* dr = isDouble ? doubleDr : singleDr;
+			const int* dc = isDouble ? doubleDc : singleDc;
+			int count = 0;
+			for (int i = 0; i < 6; ++i)
+			{
+				const int nr = row + dr[i];
+				const int nc = col + dc[i];
+				if (nr >= 1 && nr <= height && nc >= 1 && nc <= width)
+				{
+					outNeighbors[count++] = (nr - 1) * width + nc;
+				}
+			}
+			return count;
+		}
+
+		struct ShotOutcome
+		{
+			BoardState nextBoard;
+			int cleared = 0;
+			int dropped = 0;
+			int sameColorAdj = 0;
+			bool gameOver = false;
+		};
+
+		ShotOutcome applyShot(
+			const BoardState& board,
+			int landIdx,
+			int bubbleType)
+		{
+			ShotOutcome out;
+			out.nextBoard = board;
+			const int total = board.totalCells();
+			const int safeMax = board.safeMaxIndex();
+			if (landIdx < 1 || landIdx > safeMax)
+			{
+				out.gameOver = true;
+				return out;
+			}
+
+			out.nextBoard.cells[landIdx] = bubbleType;
+
+			int directNbrs[6];
+			const int directNbrCnt = getHexNeighbors(
+				landIdx, board.isSwapParity, board.width, board.height, directNbrs);
+			for (int i = 0; i < directNbrCnt; ++i)
+			{
+				const int c = out.nextBoard.cells[directNbrs[i]];
+				if (c > 0 && (c == bubbleType || c == 8 || bubbleType == 8))
+				{
+					++out.sameColorAdj;
+				}
+			}
+
+			int toClear[MaxCells + 4];
+			int toClearCount = 0;
+
+			if (bubbleType == 7)
+			{
+				// Bomb: conservatively clear landIdx + immediate 1-ring occupied neighbors
+				toClear[toClearCount++] = landIdx;
+				for (int i = 0; i < directNbrCnt; ++i)
+				{
+					if (out.nextBoard.cells[directNbrs[i]] > 0)
+					{
+						toClear[toClearCount++] = directNbrs[i];
+					}
+				}
+			}
+			else
+			{
+				// Connected component matching PuzzleBobbleMapComp.groupUnionFind
+				// (edges exist between adjacent cells if same color or either is 8)
+				std::array<bool, MaxCells + 1> visited{};
+				int group[MaxCells + 4];
+				int groupCount = 0;
+				int qHead = 0;
+				visited[landIdx] = true;
+				group[groupCount++] = landIdx;
+
+				while (qHead < groupCount)
+				{
+					const int u = group[qHead++];
+					const int uc = out.nextBoard.cells[u];
+					int nbrs[6];
+					const int nCnt = getHexNeighbors(
+						u, board.isSwapParity, board.width, board.height, nbrs);
+					for (int i = 0; i < nCnt; ++i)
+					{
+						const int v = nbrs[i];
+						if (visited[v]) continue;
+						const int vc = out.nextBoard.cells[v];
+						if (vc <= 0) continue;
+						if (uc == vc || uc == 8 || vc == 8)
+						{
+							visited[v] = true;
+							group[groupCount++] = v;
+						}
+					}
+				}
+
+				// Exact enableClear + filterGroup logic from PuzzleBobble.lua
+				int colorCounts[16] = {};
+				bool hasRepeat = false;
+				for (int i = 0; i < groupCount; ++i)
+				{
+					const int c = out.nextBoard.cells[group[i]];
+					if (c >= 0 && c < 16)
+					{
+						++colorCounts[c];
+						if (colorCounts[c] >= 2) hasRepeat = true;
+					}
+				}
+				if (groupCount >= 3 && hasRepeat)
+				{
+					if (colorCounts[8] <= 1)
+					{
+						for (int i = 0; i < groupCount; ++i)
+						{
+							const int u = group[i];
+							const int c = out.nextBoard.cells[u];
+							if (c == 8 || (c >= 0 && c < 16 && colorCounts[c] > 1))
+							{
+								toClear[toClearCount++] = u;
+							}
+						}
+					}
+					else
+					{
+						bool adjColor[16] = {};
+						for (int i = 0; i < directNbrCnt; ++i)
+						{
+							const int c = out.nextBoard.cells[directNbrs[i]];
+							if (c >= 0 && c < 16) adjColor[c] = true;
+						}
+						if (adjColor[8])
+						{
+							for (int i = 0; i < groupCount; ++i) toClear[toClearCount++] = group[i];
+						}
+						else
+						{
+							for (int i = 0; i < groupCount; ++i)
+							{
+								const int u = group[i];
+								const int c = out.nextBoard.cells[u];
+								if (c == 8 || (c >= 0 && c < 16 && (adjColor[c] || colorCounts[c] > 1)))
+								{
+									toClear[toClearCount++] = u;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			if (toClearCount > 0)
+			{
+				for (int i = 0; i < toClearCount; ++i)
+				{
+					out.nextBoard.cells[toClear[i]] = -1;
+				}
+				out.cleared = toClearCount;
+
+				// Floating drop BFS anchored at row 1 (indices 1..width)
+				std::array<bool, MaxCells + 1> anchored{};
+				int q[MaxCells + 4];
+				int head = 0, tail = 0;
+				for (int col = 1; col <= board.width; ++col)
+				{
+					if (out.nextBoard.cells[col] > 0)
+					{
+						anchored[col] = true;
+						q[tail++] = col;
+					}
+				}
+				while (head < tail)
+				{
+					const int u = q[head++];
+					int nbrs[6];
+					const int nCnt = getHexNeighbors(
+						u, board.isSwapParity, board.width, board.height, nbrs);
+					for (int i = 0; i < nCnt; ++i)
+					{
+						const int v = nbrs[i];
+						if (!anchored[v] && out.nextBoard.cells[v] > 0)
+						{
+							anchored[v] = true;
+							q[tail++] = v;
+						}
+					}
+				}
+				for (int i = 1; i <= total; ++i)
+				{
+					if (out.nextBoard.cells[i] > 0 && !anchored[i])
+					{
+						out.nextBoard.cells[i] = -1;
+						++out.dropped;
+					}
+				}
+			}
+
+			return out;
+		}
+
+		// =====================================================================
+		// AI Shot Planner (Wide-Margin Window + 2-Ply Lookahead + Skill Logic)
+		// =====================================================================
+
+		struct AngleCandidate
+		{
+			int landIdx = -1;
+			double angLo = 0.0;
+			double angHi = 0.0;
+			double bestAngle = 0.0;
+			int bounces = 0;
+			int cleared = 0;
+			int dropped = 0;
+			int afterMaxRow = 0;
+			int afterBubbles = 0;
+			double score1 = -1e18;
+			double totalScore = -1e18;
+			bool useSkill1 = false;
+			bool valid = false;
+
+			double width() const { return angHi - angLo; }
+		};
+
+		void measureBoard(
+			const BoardState& board,
+			int& outBubbles,
+			int& outMaxRow,
+			double& outDepthSum,
+			int& outSamePairs)
+		{
+			outBubbles = 0;
+			outMaxRow = 0;
+			outDepthSum = 0.0;
+			outSamePairs = 0;
+			const int total = board.totalCells();
+			for (int i = 1; i <= total; ++i)
+			{
+				const int c = board.cells[i];
+				if (c <= 0) continue;
+				++outBubbles;
+				const int row = (i - 1) / board.width + 1;
+				if (row > outMaxRow) outMaxRow = row;
+				outDepthSum += static_cast<double>(row * row);
+				int nbrs[6];
+				const int nCnt = getHexNeighbors(
+					i, board.isSwapParity, board.width, board.height, nbrs);
+				for (int k = 0; k < nCnt; ++k)
+				{
+					if (nbrs[k] > i && board.cells[nbrs[k]] == c)
+					{
+						++outSamePairs;
+					}
+				}
+			}
+		}
+
+		double evaluateMove(
+			const BoardState& before,
+			int beforeMaxRow,
+			const ShotOutcome& outcome,
+			int landIdx,
+			int bounces,
+			double windowWidth,
+			double angleDelta,
+			double urgency)
+		{
+			if (outcome.gameOver) return -1e9;
+			int afterBubbles = 0, afterMaxRow = 0, afterPairs = 0;
+			double afterDepth = 0.0;
+			measureBoard(outcome.nextBoard, afterBubbles, afterMaxRow, afterDepth, afterPairs);
+
+			if (afterBubbles == 0)
+			{
+				return 100000.0 + static_cast<double>(outcome.dropped * 20 + outcome.cleared * 10);
+			}
+
+			double score = 0.0;
+			score += static_cast<double>(outcome.dropped) * (28.0 + 4.0 * urgency);
+			score += static_cast<double>(outcome.cleared) * (13.0 + 1.5 * urgency);
+
+			// Height relief / penalty
+			const int maxRowDiff = beforeMaxRow - afterMaxRow;
+			score += static_cast<double>(maxRowDiff) * (16.0 + 18.0 * urgency);
+			if (afterMaxRow >= 10)
+			{
+				score -= static_cast<double>(afterMaxRow - 9) * (65.0 + 40.0 * urgency);
+			}
+			else if (afterMaxRow == 9)
+			{
+				score -= 22.0 + 15.0 * urgency;
+			}
+
+			// Keep board shallow overall
+			score -= afterDepth * (0.08 + 0.05 * urgency);
+
+			// Setup bonus when no immediate clear
+			if (outcome.cleared == 0)
+			{
+				const int landRow = (landIdx - 1) / before.width + 1;
+				score += static_cast<double>(outcome.sameColorAdj) * 7.5;
+				score += static_cast<double>(afterPairs) * 0.6;
+				score -= static_cast<double>(landRow) * (1.8 + 1.5 * urgency);
+			}
+
+			// Penalize razor-thin angular windows that risk misfires
+			if (windowWidth < 1.6)
+			{
+				score -= (1.6 - windowWidth) * 14.0;
+			}
+			else
+			{
+				score += std::min(3.5, windowWidth - 1.6) * 0.8;
+			}
+
+			// Mild tie-breakers: fewer bounces & less cannon rotation
+			score -= static_cast<double>(bounces) * 1.2;
+			score -= std::fabs(angleDelta) * 0.015;
+			return score;
+		}
+
+		std::vector<AngleCandidate> enumerateLandingCandidates(
+			const BoardState& board,
+			const PhysicsParams& phys,
+			double stepDeg)
+		{
+			std::vector<ObstacleCircle> obstacles;
+			buildObstacles(board, phys, obstacles);
+
+			std::unordered_map<int, AngleCandidate> bestByCell;
+			const int safeMax = board.safeMaxIndex();
+
+			int runLand = -1;
+			double runLo = phys.leftLimit;
+			double runHi = phys.leftLimit;
+			int runBounces = 0;
+
+			auto flushRun = [&]()
+			{
+				if (runLand < 1 || runLand > board.totalCells()) return;
+				const double runW = runHi - runLo;
+				auto it = bestByCell.find(runLand);
+				if (it == bestByCell.end() || runW > it->second.width())
+				{
+					AngleCandidate c;
+					c.landIdx = runLand;
+					c.angLo = runLo;
+					c.angHi = runHi;
+					c.bestAngle = 0.5 * (runLo + runHi);
+					c.bounces = runBounces;
+					c.valid = true;
+					bestByCell[runLand] = c;
+				}
+			};
+
+			const int steps = static_cast<int>(
+				std::llround((phys.rightLimit - phys.leftLimit) / stepDeg));
+			for (int i = 0; i <= steps; ++i)
+			{
+				const double ang = std::min(
+					phys.rightLimit, phys.leftLimit + static_cast<double>(i) * stepDeg);
+				const RayResult rr = simulateRay(board, obstacles, phys, ang);
+				const int land = (rr.valid && rr.landIdx <= safeMax) ? rr.landIdx : -1;
+				if (land == runLand && land > 0)
+				{
+					runHi = ang;
+					runBounces = std::min(runBounces, rr.bounces);
+				}
+				else
+				{
+					flushRun();
+					runLand = land;
+					runLo = ang;
+					runHi = ang;
+					runBounces = rr.bounces;
+				}
+			}
+			flushRun();
+
+			std::vector<AngleCandidate> list;
+			list.reserve(bestByCell.size());
+			for (auto it = bestByCell.begin(); it != bestByCell.end(); ++it)
+			{
+				list.push_back(it->second);
+			}
+			return list;
+		}
+
+		AngleCandidate planForBubble(
+			const BoardState& board,
+			const PhysicsParams& phys,
+			int curBubble,
+			int nextBubble,
+			double curAngle,
+			double urgency,
+			bool enableLookahead)
+		{
+			AngleCandidate best;
+			int beforeBubbles = 0, beforeMaxRow = 0, beforePairs = 0;
+			double beforeDepth = 0.0;
+			measureBoard(board, beforeBubbles, beforeMaxRow, beforeDepth, beforePairs);
+
+			std::vector<AngleCandidate> candidates =
+				enumerateLandingCandidates(board, phys, SweepStepDeg);
+			if (candidates.empty()) return best;
+
+			for (std::size_t i = 0; i < candidates.size(); ++i)
+			{
+				AngleCandidate& c = candidates[i];
+				const ShotOutcome out1 = applyShot(board, c.landIdx, curBubble);
+				c.cleared = out1.cleared;
+				c.dropped = out1.dropped;
+				int tmpPairs = 0;
+				double tmpDepth = 0.0;
+				measureBoard(out1.nextBoard, c.afterBubbles, c.afterMaxRow, tmpDepth, tmpPairs);
+				c.score1 = evaluateMove(
+					board, beforeMaxRow, out1, c.landIdx, c.bounces,
+					c.width(), c.bestAngle - curAngle, urgency);
+				c.totalScore = c.score1;
+			}
+
+			std::sort(
+				candidates.begin(), candidates.end(),
+				[](const AngleCandidate& a, const AngleCandidate& b)
+				{
+					return a.score1 > b.score1;
+				});
+
+			if (enableLookahead && nextBubble >= 1 && nextBubble <= 6)
+			{
+				const std::size_t topK = std::min<std::size_t>(14, candidates.size());
+				for (std::size_t i = 0; i < topK; ++i)
+				{
+					AngleCandidate& c = candidates[i];
+					if (c.afterBubbles == 0) continue;
+					const ShotOutcome out1 = applyShot(board, c.landIdx, curBubble);
+					const std::vector<AngleCandidate> nextCands =
+						enumerateLandingCandidates(out1.nextBoard, phys, LookaheadSweepStepDeg);
+					double bestNext = -500.0;
+					for (std::size_t j = 0; j < nextCands.size(); ++j)
+					{
+						const AngleCandidate& nc = nextCands[j];
+						const ShotOutcome out2 = applyShot(out1.nextBoard, nc.landIdx, nextBubble);
+						const double s2 = evaluateMove(
+							out1.nextBoard, c.afterMaxRow, out2, nc.landIdx, nc.bounces,
+							nc.width(), nc.bestAngle - c.bestAngle, urgency);
+						if (s2 > bestNext) bestNext = s2;
+					}
+					c.totalScore = c.score1 + 0.65 * bestNext;
+				}
+				std::sort(
+					candidates.begin(), candidates.begin() + static_cast<std::ptrdiff_t>(topK),
+					[](const AngleCandidate& a, const AngleCandidate& b)
+					{
+						return a.totalScore > b.totalScore;
+					});
+			}
+
+			best = candidates[0];
+			return best;
+		}
+
+		AngleCandidate planBestShot(const Snapshot& snap)
+		{
+			int beforeBubbles = 0, beforeMaxRow = 0, beforePairs = 0;
+			double beforeDepth = 0.0;
+			measureBoard(snap.board, beforeBubbles, beforeMaxRow, beforeDepth, beforePairs);
+
+			double urgency = 0.0;
+			if (beforeMaxRow >= 9) urgency += 2.0;
+			else if (beforeMaxRow == 8) urgency += 1.0;
+			if (snap.nextAddTick > 0 && snap.nextAddTick - snap.tick <= 4 && beforeMaxRow >= 7)
+			{
+				urgency += 1.2;
+			}
+
+			AngleCandidate normalBest = planForBubble(
+				snap.board, snap.phys, snap.curBubbleType, snap.nextBubbleType,
+				snap.curAngle, urgency, true);
+
+			if (snap.skill1Ready && snap.curBubbleType != 7 && snap.curBubbleType != 8)
+			{
+				const int skillBubble = (snap.skill1Id == 1) ? 7 : 8;
+				AngleCandidate skillBest = planForBubble(
+					snap.board, snap.phys, skillBubble, snap.nextBubbleType,
+					snap.curAngle, urgency, false);
+				if (skillBest.valid)
+				{
+					const int normalRemoved = normalBest.valid ? (normalBest.cleared + normalBest.dropped) : 0;
+					const int skillRemoved = skillBest.cleared + skillBest.dropped;
+					const bool emergencyUse =
+						beforeMaxRow >= 9 &&
+						(!normalBest.valid ||
+						 skillBest.afterMaxRow < normalBest.afterMaxRow ||
+						 skillRemoved > normalRemoved + 2);
+					const bool highValueUse =
+						skillRemoved >= 8 && skillRemoved >= normalRemoved + 4;
+					if (emergencyUse || highValueUse)
+					{
+						skillBest.useSkill1 = true;
+						return skillBest;
+					}
+				}
+			}
+			return normalBest;
+		}
+
+		void printBoard(const Snapshot& snap)
+		{
+			static const char* const Symbols = ".123456BR";
+			std::cout << "棋盘 (" << snap.board.width << 'x' << snap.board.height
+				<< ", parity=" << (snap.board.isSwapParity ? "1" : "0") << "):\n";
+			for (int r = 1; r <= snap.board.height; ++r)
+			{
+				bool any = false;
+				for (int c = 1; c <= snap.board.width; ++c)
+				{
+					if (snap.board.cells[(r - 1) * snap.board.width + c] > 0) { any = true; break; }
+				}
+				if (!any && r > 11) continue;
+				const bool isDouble = ((r % 2) == 0) != snap.board.isSwapParity;
+				std::cout << "  " << std::setw(2) << r << (r == 11 ? "!" : "|")
+					<< (isDouble ? " " : "");
+				for (int c = 1; c <= snap.board.width; ++c)
+				{
+					const int v = snap.board.cells[(r - 1) * snap.board.width + c];
+					const char ch = (v >= 1 && v <= 8) ? Symbols[v] : '.';
+					std::cout << ch << ' ';
+				}
+				std::cout << '\n';
+			}
+		}
+
+		// =====================================================================
+		// Closed-Loop Aiming Controller + Main Execution Loop
+		// =====================================================================
+
+		bool aimToPlan(
+			const LuaMemory& mem,
+			const CachedHandles& handles,
+			const std::map<std::string, LuaStringAddress>& strs,
+			const ScreenGeometry& geom,
+			const Options& options,
+			UInputTouchDevice& device,
+			const Point& btnLeft,
+			const Point& btnRight,
+			const AngleCandidate& plan,
+			const PhysicsParams& phys,
+			std::uint64_t planBoardHash,
+			int& aimAdjustCount,
+			double& settledAngleOut)
+		{
+			const double halfW = 0.5 * plan.width();
+			const double shrink = std::min(0.30, halfW * 0.35);
+			const double safeLo = plan.angLo + shrink;
+			const double safeHi = plan.angHi - shrink;
+			const double target = plan.bestAngle;
+
+			auto inSafe = [&](double a) { return a >= safeLo && a <= safeHi; };
+			auto inLoose = [&](double a) { return a >= plan.angLo && a <= plan.angHi; };
+
+			double curAngle = 0.0, pressTime = 0.0;
+			if (!readLiveAngle(mem, handles, strs, curAngle, pressTime)) return false;
+			settledAngleOut = curAngle;
+
+			auto waitSettle = [&](double initialAngle) -> double
+			{
+				const std::int64_t settleStartUs = monotonicNowUs();
+				double lastSettled = initialAngle;
+				int stableCount = 0;
+				while (monotonicNowUs() - settleStartUs < 80000LL && gStopRequested == 0)
+				{
+					::usleep(5000);
+					double a = 0.0, pt = 0.0;
+					if (readLiveAngle(mem, handles, strs, a, pt))
+					{
+						if (std::fabs(a - lastSettled) < 1e-4)
+						{
+							if (++stableCount >= 3) break;
+						}
+						else
+						{
+							lastSettled = a;
+							stableCount = 0;
+						}
+					}
+				}
+				return lastSettled;
+			};
+
+			auto doHoldToward = [&](int dir, const Point& btn)
+			{
+				++aimAdjustCount;
+				// PuzzleBobble: press radius 0-2% when jitter enabled; hold duration jitter kept OFF
+				const Point holdPt = jitterPoint(btn, geom, options.enableJitter ? 2.0 : 0.0);
+				device.fingerDown("aim", holdPt);
+				const std::int64_t holdStartUs = monotonicNowUs();
+				double prevAng = curAngle;
+				std::int64_t prevUs = holdStartUs;
+				double estOmega = HoldMinRate * phys.stepSpeed;
+
+				while (gStopRequested == 0)
+				{
+					double liveAng = curAngle;
+					double livePress = 0.0;
+					if (!readLiveAngle(mem, handles, strs, liveAng, livePress)) break;
+					const std::int64_t nowUs = monotonicNowUs();
+
+					if (livePress >= HoldThresholdSec)
+					{
+						const double t = std::min(1.0, (livePress - HoldThresholdSec) / HoldRampSec);
+						const double rate = HoldMinRate + (HoldMaxRate - HoldMinRate) * t;
+						estOmega = rate * phys.stepSpeed;
+					}
+					else if (nowUs > prevUs && std::fabs(liveAng - prevAng) > 1e-4)
+					{
+						const double dtSec = static_cast<double>(nowUs - prevUs) / 1e6;
+						const double obsOmega = std::fabs(liveAng - prevAng) / std::max(0.004, dtSec);
+						if (obsOmega > 15.0 && obsOmega < 150.0) estOmega = obsOmega;
+					}
+
+					const double predAng = liveAng + static_cast<double>(dir) * estOmega * HoldLeadSec;
+					const bool crossed =
+						(dir > 0 && predAng >= target) || (dir < 0 && predAng <= target);
+					const bool hitLimit =
+						(dir < 0 && liveAng <= phys.leftLimit + 0.05) ||
+						(dir > 0 && liveAng >= phys.rightLimit - 0.05);
+					const bool timedOut = (nowUs - holdStartUs > 1800000LL);
+
+					if (crossed || hitLimit || timedOut)
+					{
+						break;
+					}
+					if (std::fabs(liveAng - prevAng) > 1e-4)
+					{
+						prevAng = liveAng;
+						prevUs = nowUs;
+					}
+					::usleep(PollUs);
+				}
+				device.fingerUp("aim");
+				settledAngleOut = waitSettle(curAngle);
+			};
+
+			auto doSingleTap = [&](const Point& btn)
+			{
+				++aimAdjustCount;
+				const double pbPct = options.enableJitter ? 2.0 : 0.0;
+				const Point tapPt = jitterPoint(btn, geom, pbPct);
+				const double tapMs = jitterDurationMs(StepTapMs, pbPct);
+				device.tap(tapPt, std::min(110.0, tapMs));
+				const std::int64_t waitStart = monotonicNowUs();
+				while (monotonicNowUs() - waitStart < 90000LL && gStopRequested == 0)
+				{
+					::usleep(4000);
+					double a = 0.0, pt = 0.0;
+					if (readLiveAngle(mem, handles, strs, a, pt) &&
+						std::fabs(a - curAngle) > 1e-4)
+					{
+						settledAngleOut = a;
+						break;
+					}
+				}
+			};
+
+			for (int iter = 0; aimAdjustCount < MaxAimAdjustsPerShot && gStopRequested == 0; ++iter)
+			{
+				const Snapshot check = readSnapshot(mem, handles, strs);
+				if (!check.viewActive || check.isEnded() || check.isPause) return false;
+				if (check.board.hash() != planBoardHash)
+				{
+					debug() << "瞄准途中棋盘发生变化（可能触发自动下压），重新规划\n";
+					return false;
+				}
+				curAngle = check.curAngle;
+				settledAngleOut = curAngle;
+
+				if (inSafe(curAngle) || (iter >= 3 && inLoose(curAngle)))
+				{
+					return true;
+				}
+
+				const double err = target - curAngle;
+				const int dir = (err > 0.0) ? 1 : -1;
+				const Point baseBtn = (dir > 0) ? btnRight : btnLeft;
+
+				if (std::fabs(err) > 4.5)
+				{
+					// Coarse continuous hold with 1ms closed-loop release
+					doHoldToward(dir, baseBtn);
+				}
+				else
+				{
+					// Fine step: check whether a single 1.7 deg tap lands inside the window
+					const double nextTapAng = std::max(
+						phys.leftLimit,
+						std::min(phys.rightLimit, curAngle + static_cast<double>(dir) * phys.stepSpeed));
+					if (inLoose(nextTapAng) || std::fabs(err) >= phys.stepSpeed * 0.95)
+					{
+						doSingleTap(baseBtn);
+					}
+					else
+					{
+						// Because fingerDown immediately steps +/-1.7 deg, step 1 tap away first
+						// so the subsequent hold glides continuously across the narrow target window.
+						const Point awayBtn = (dir > 0) ? btnLeft : btnRight;
+						doSingleTap(awayBtn);
+						if (aimAdjustCount < MaxAimAdjustsPerShot && gStopRequested == 0)
+						{
+							if (readLiveAngle(mem, handles, strs, curAngle, pressTime))
+							{
+								settledAngleOut = curAngle;
+							}
+							doHoldToward(dir, baseBtn);
+						}
+					}
+				}
+			}
+
+			if (readLiveAngle(mem, handles, strs, curAngle, pressTime))
+			{
+				settledAngleOut = curAngle;
+			}
+			return inLoose(settledAngleOut);
+		}
+
+		void run(
+			LuaMemory& mem,
+			const ScreenGeometry& geom,
+			const Options& options,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			std::uint64_t ctrlInst = 0;
+			if (strs.find("PuzzleBobbleController") != strs.end() &&
+				strs.find("instance") != strs.end())
+			{
+				ctrlInst = mem.findClassInstance(
+					strs.at("PuzzleBobbleController"), strs.at("instance"));
+			}
+
+			CachedHandles handles;
+			if (!resolveHandles(mem, viewMgrInstance, ctrlInst, strs, handles))
+			{
+				throw std::runtime_error("未能定位 PuzzleBobble 核心 Lua 组件");
+			}
+
+			const Snapshot initSnap = readSnapshot(mem, handles, strs);
+			int initBubbles = 0, initMaxRow = 0, initPairs = 0;
+			double initDepth = 0.0;
+			measureBoard(initSnap.board, initBubbles, initMaxRow, initDepth, initPairs);
+
+			std::cout
+				<< "[场景: 泡泡龙]\n"
+				<< "当前状态: bubbles=" << initBubbles
+				<< ", maxRow=" << initMaxRow << '/' << (initSnap.board.height - 2)
+				<< ", cur=" << initSnap.curBubbleType
+				<< ", next=" << initSnap.nextBubbleType
+				<< ", angle=" << std::fixed << std::setprecision(2) << initSnap.curAngle << "°"
+				<< ", tick=" << initSnap.tick << '/' << initSnap.nextAddTick
+				<< ", skill=" << initSnap.skill1Point << '/' << initSnap.skill1Need
+				<< ", score=" << initSnap.score << '\n';
+
+			if (options.dryRun)
+			{
+				printBoard(initSnap);
+				const AngleCandidate plan = planBestShot(initSnap);
+				if (plan.valid)
+				{
+					std::cout << "dry-run 推荐射击: "
+						<< (plan.useSkill1 ? "[触发技能1] " : "")
+						<< "targetAngle=" << std::fixed << std::setprecision(2) << plan.bestAngle
+						<< "° (安全窗 [" << plan.angLo << "°, " << plan.angHi << "°], 宽="
+						<< plan.width() << "°), landIdx=" << plan.landIdx
+						<< " (row=" << ((plan.landIdx - 1) / initSnap.board.width + 1)
+						<< ", col=" << ((plan.landIdx - 1) % initSnap.board.width + 1)
+						<< "), bounces=" << plan.bounces
+						<< ", clear=" << plan.cleared << ", drop=" << plan.dropped
+						<< ", totalScore=" << std::setprecision(1) << plan.totalScore
+						<< "；未注入任何触摸\n";
+				}
+				else
+				{
+					std::cout << "dry-run: 当前无可安全落点，未注入任何触摸\n";
+				}
+				return;
+			}
+
+			if (::geteuid() != 0)
+			{
+				warning() << "当前 euid 不是 0，打开 uinput 很可能失败\n";
+			}
+			UInputTouchDevice device(geom);
+			std::cout << "uinput: " << device.path() << "；开始自动泡泡龙（按 Ctrl+C 停止）\n";
+
+			const Point btnLeft{
+				percentageToPixel(BtnLeftPercent.x, geom.width, "pb.btnLeft.x"),
+				percentageToPixel(BtnLeftPercent.y, geom.height, "pb.btnLeft.y")
+			};
+			const Point btnRight{
+				percentageToPixel(BtnRightPercent.x, geom.width, "pb.btnRight.x"),
+				percentageToPixel(BtnRightPercent.y, geom.height, "pb.btnRight.y")
+			};
+			const Point btnSkill1{
+				percentageToPixel(BtnSkill1Percent.x, geom.width, "pb.btnSkill1.x"),
+				percentageToPixel(BtnSkill1Percent.y, geom.height, "pb.btnSkill1.y")
+			};
+			const Point btnSend{
+				percentageToPixel(BtnSendPercent.x, geom.width, "pb.btnSend.x"),
+				percentageToPixel(BtnSendPercent.y, geom.height, "pb.btnSend.y")
+			};
+
+			const std::int64_t waitTimeoutUs = static_cast<std::int64_t>(WaitViewTimeoutMs) * 1000LL;
+			std::int64_t lastActiveUs = monotonicNowUs();
+			int shotsCompleted = 0;
+			int aimAdjustCount = 0;
+
+			while (gStopRequested == 0)
+			{
+				Snapshot snap = readSnapshot(mem, handles, strs);
+				const std::int64_t nowUs = monotonicNowUs();
+
+				if (!snap.viewActive || !snap.hasBoard)
+				{
+					if (nowUs - lastActiveUs > waitTimeoutUs)
+					{
+						throw std::runtime_error("泡泡龙界面已关闭或超时，自动停止");
+					}
+					mem.refreshMaps();
+					resolveHandles(mem, viewMgrInstance, ctrlInst, strs, handles);
+					::usleep(20000);
+					continue;
+				}
+				lastActiveUs = nowUs;
+
+				if (snap.isEnded())
+				{
+					std::cout << "泡泡龙本局结束（得分=" << snap.score
+						<< "，共发射 " << shotsCompleted << " 球）\n";
+					break;
+				}
+
+				if (!snap.isReady())
+				{
+					::usleep(PollUs * 5);
+					continue;
+				}
+
+				const std::uint64_t planHash = snap.board.hash();
+				const AngleCandidate plan = planBestShot(snap);
+				if (!plan.valid)
+				{
+					warning() << "未找到安全落点，等待状态变化...\n";
+					::usleep(50000);
+					continue;
+				}
+
+				if (plan.useSkill1)
+				{
+					const double pbPct = options.enableJitter ? 2.0 : 0.0;
+					const Point skillPt = jitterPoint(btnSkill1, geom, pbPct);
+					const double skillMs = jitterDurationMs(SkillTapMs, pbPct);
+					std::cout << "激活技能球 (skillId=" << snap.skill1Id
+						<< ", pt=" << skillPt.x << ',' << skillPt.y << ")\n";
+					device.tap(skillPt, skillMs);
+					aimAdjustCount = 0;
+					const std::int64_t waitStart = monotonicNowUs();
+					while (monotonicNowUs() - waitStart < 450000LL && gStopRequested == 0)
+					{
+						::usleep(10000);
+						const Snapshot afterSkill = readSnapshot(mem, handles, strs);
+						if (afterSkill.curBubbleType == 7 || afterSkill.curBubbleType == 8)
+						{
+							break;
+						}
+					}
+					// Re-plan with the active skill bubble & refreshed nextBubbleType
+					continue;
+				}
+
+				double settledAngle = snap.curAngle;
+				const bool aimed = aimToPlan(
+					mem, handles, strs, geom, options, device,
+					btnLeft, btnRight, plan, snap.phys, planHash, aimAdjustCount, settledAngle);
+				const bool forceFire = (aimAdjustCount >= MaxAimAdjustsPerShot);
+				if (!aimed && !forceFire)
+				{
+					// Board changed or fine aiming didn't converge cleanly -> re-evaluate
+					continue;
+				}
+
+				// Final pre-fire verification on actual settled angle & live board
+				const Snapshot preFire = readSnapshot(mem, handles, strs);
+				if (!preFire.isReady())
+				{
+					continue;
+				}
+				if (!forceFire && preFire.board.hash() != planHash)
+				{
+					debug() << "发射前状态变更，放弃本次发射并重算\n";
+					continue;
+				}
+
+				std::vector<ObstacleCircle> obs;
+				buildObstacles(preFire.board, preFire.phys, obs);
+				const RayResult actualRay = simulateRay(
+					preFire.board, obs, preFire.phys, preFire.curAngle);
+				if (!forceFire)
+				{
+					if (!actualRay.valid || actualRay.landIdx > preFire.board.safeMaxIndex())
+					{
+						warning() << "发射前校验落点不安全 (angle=" << preFire.curAngle
+							<< "°, landIdx=" << actualRay.landIdx << ")，重新瞄准\n";
+						continue;
+					}
+					if (actualRay.landIdx != plan.landIdx)
+					{
+						const ShotOutcome altOut = applyShot(
+							preFire.board, actualRay.landIdx, preFire.curBubbleType);
+						if (altOut.gameOver ||
+							(plan.cleared + plan.dropped > 0 && altOut.cleared + altOut.dropped == 0))
+						{
+							debug() << "发射前角度落点偏移 (" << actualRay.landIdx
+								<< " != " << plan.landIdx << ")，重新规划\n";
+							continue;
+						}
+					}
+				}
+				else
+				{
+					warning() << "单步左右调整已达上限 (" << aimAdjustCount
+						<< '/' << MaxAimAdjustsPerShot << ")，直接按当前角度发射\n";
+				}
+
+				const double pbPct = options.enableJitter ? 2.0 : 0.0;
+				const Point sendPt = jitterPoint(btnSend, geom, pbPct);
+				const double sendMs = jitterDurationMs(SendTapMs, pbPct);
+				device.tap(sendPt, sendMs);
+				aimAdjustCount = 0;
+				++shotsCompleted;
+
+				const int dispIdx = actualRay.landIdx;
+				const int dispRow = dispIdx > 0 ? ((dispIdx - 1) / preFire.board.width + 1) : 0;
+				const int dispCol = dispIdx > 0 ? ((dispIdx - 1) % preFire.board.width + 1) : 0;
+				std::cout << "发射 #" << shotsCompleted
+					<< (forceFire ? " [强制]" : "")
+					<< " [球=" << preFire.curBubbleType << ", 下=" << preFire.nextBubbleType
+					<< "] angle=" << std::fixed << std::setprecision(2) << preFire.curAngle
+					<< "° (目标=" << plan.bestAngle << "° [" << plan.angLo << ',' << plan.angHi
+					<< "]) -> 落格=" << dispIdx
+					<< " (r" << dispRow << "c" << dispCol
+					<< ") 预期消" << plan.cleared << "+落" << plan.dropped
+					<< " score=" << preFire.score
+					<< " tick=" << preFire.tick << '/' << preFire.nextAddTick << '\n';
+
+				// Wait for shot animation & queue completion
+				const std::int64_t shotStartUs = monotonicNowUs();
+				bool sawBusy = false;
+				while (gStopRequested == 0)
+				{
+					::usleep(5000);
+					const Snapshot after = readSnapshot(mem, handles, strs);
+					const std::int64_t elapsedUs = monotonicNowUs() - shotStartUs;
+					if (!after.viewActive || after.isEnded()) break;
+					if (after.firing || after.isPlaying || !after.queueEmpty ||
+						after.board.hash() != planHash)
+					{
+						sawBusy = true;
+					}
+					if (sawBusy && after.isReady() && elapsedUs >= 80000LL)
+					{
+						break;
+					}
+					if (!sawBusy && elapsedUs > 500000LL)
+					{
+						debug() << "发射后 500ms 未观察到响应，重试主循环\n";
+						break;
+					}
+					if (elapsedUs > 3500000LL)
+					{
+						debug() << "等待发射动画结束超时，继续主循环\n";
+						break;
+					}
+				}
+			}
+
+			device.releaseAll();
+		}
+	} // namespace PuzzleBobble
+
+	// =========================================================================
+	// Scene 5: Match House (CombineGame / 火柴妙妙屋 - 团结1 & 团结2)
+	// =========================================================================
+
+	namespace MatchHouse
+	{
+		// Calibrated from 3216x1440 landscape screenshot
+		const PercentPoint StartButtonPercent = {88.65, 91.11};
+		const PercentPoint JoyCenterPercent = {15.65, 70.49};
+		const double JoyRadiusShortPct = 9.0;
+		const PercentPoint BtnOperatePercent = {88.45, 72.54};
+		const PercentPoint BtnDodgePercent = {79.63, 83.38};
+
+		const double StartTapMs = 24.0;
+		const double OperateTapMs = 26.0;
+		const double DodgeTapMs = 26.0;
+		const int StartPollUs = 5000;
+		const int StartConfirmTimeoutMs = 5000;
+		const int EnterSceneTimeoutMs = 25000;
+		const int PollUs = 16000; // ~62 Hz closed-loop steering
+		const int WaitViewTimeoutMs = 15000;
+
+		struct RoomState
+		{
+			bool panelOpen = false;
+			int panelStatus = -1;
+			bool isMatchHouseRoom = false;
+			std::int64_t roomId = 0;
+			int gameId = 0;
+			int roomType = 0;
+			int mapId = 0;
+			std::string roomName;
+			std::string roomModeName;
+
+			int effectiveMapId() const
+			{
+				if (mapId > 0) return mapId;
+				if (roomType == 3) return 1;
+				if (roomType == 4) return 2;
+				return 0;
+			}
+
+			bool isSupportedCoopMap() const
+			{
+				const int mid = effectiveMapId();
+				return mid == 1 || mid == 2;
+			}
+		};
+
+		const std::vector<std::string>& probeStringList()
+		{
+			static const std::vector<std::string> names = {
+				"CombineGameMainPanel", "CombineGameModel",
+				"CombineGameResultPanel", "CombineGameVictoryPanel", "CombineGameTeamVictoryPanel",
+				"triggerHandler", "_scene", "_map", "myGrid", "_playerMo", "leftTime",
+				"_userPlayer", "mover", "_posX", "_posY", "_speed",
+				"interactionMgr", "fixedHandlerMap", "Fix_501", "syntheticPools", "gridList",
+				"Fix_2203", "doorBuilds", "status",
+				"boxes", "orders", "syntheticPoolData", "scores", "items", "Build",
+				"remainingTimer", "playStart", "play"
+			};
+			return names;
+		}
+
+		const int BuildBox = 1;
+		const int BuildItem = 2;
+		const int BuildOrderRed = 2101;
+		const int BuildOrderBlack = 2102;
+		const int BuildOrderYellow = 2103;
+
+		const int BoxStatusInit = 0;
+		const int BoxStatusGround = 2;
+		const int BoxStatusMouse = 6;
+
+		const int ItemKey = 3;
+		const int ItemSkateboard = 5;
+		const int ItemSlime = 6;
+
+		struct BoxInfo
+		{
+			int id = 0;
+			int defineId = 0;
+			int status = 0;
+			double x = 0.0;
+			double y = 0.0;
+			double dispeatTime = -1.0;
+		};
+
+		struct OrderInfo
+		{
+			int id = 0;
+			int defineId = 0;
+			double dispeatTime = 0.0;
+		};
+
+		struct ItemInfo
+		{
+			int id = 0;
+			int defineId = 0;
+			int status = 0;
+			double x = 0.0;
+			double y = 0.0;
+		};
+
+		struct HexCell
+		{
+			int id = 0;
+			double x = 0.0;
+			double y = 0.0;
+			std::uint64_t tableAddr = 0;
+			std::vector<int> neighbors; // indices into PoolLayout::cells
+		};
+
+		struct PoolLayout
+		{
+			int mapId = 0;
+			std::uint64_t gridListTable = 0;
+			std::vector<HexCell> cells;
+			std::map<int, int> idToIndex;
+			double minX = 0.0;
+			double maxX = 0.0;
+			double minY = 0.0;
+			double maxY = 0.0;
+			double centerX = 0.0;
+			double centerY = 0.0;
+		};
+
+		struct TriggerInfo
+		{
+			bool hasOrder = false;
+			std::vector<int> boxIds;
+			bool hasItem = false;
+		};
+
+		struct CachedHandles
+		{
+			std::uint64_t mainPresentor = 0;
+			std::uint64_t mainView = 0;
+			std::uint64_t orderView = 0;
+			std::uint64_t triggerHandler = 0;
+			std::uint64_t triggerMap = 0;
+			std::uint64_t playerMo = 0;
+			std::uint64_t scene = 0;
+			std::uint64_t mover = 0;
+			std::uint64_t poolBuild = 0;
+			std::uint64_t modelInst = 0;
+			std::uint64_t magicDoorBuild = 0; // Map 2 Fix_2203.doorBuilds[1]
+			int buildOrderId = 0;
+			int mapId = 0;
+			int camp = 1;
+		};
+
+		struct Snapshot
+		{
+			bool viewActive = false;
+			bool isEnded = false;
+			bool playStart = false;
+			int mapId = 0;
+			int camp = 1;
+			double remainingTimer = 0.0;
+			double score = 0.0;
+			double dodgeLeftTime = 0.0;
+
+			double px = 0.0;
+			double py = 0.0;
+			double speed = 7.0;
+
+			int holdGrid = 0;
+			int holdItem = 0;
+			int holdItemDefineId = 0;
+			int inEagle = 0;
+			bool strikeOff = false;
+			bool map2DoorOpen = false;
+			double map2DoorLeftTime = 0.0;
+
+			int myGridId = 0;
+			bool myGridHasBox = false;
+			bool myGridPlaying = false;
+			TriggerInfo trigger;
+
+			std::vector<OrderInfo> orders;
+			std::map<int, BoxInfo> boxes;
+			std::map<int, int> poolSlotToBox; // hex cell id -> boxId (-1 or 0 if empty)
+			std::set<int> busyPoolCells; // hex cell ids currently playing merge animation
+			std::vector<ItemInfo> items;
+		};
+
+		struct RoomBounds
+		{
+			double minX = -11.0;
+			double maxX = 11.0;
+			double minY = -3.5;
+			double maxY = 14.0;
+
+			bool contains(double x, double y) const
+			{
+				return x >= minX && x <= maxX && y >= minY && y <= maxY;
+			}
+		};
+
+		// Submit Throne collider & submission trigger zone (measured empirically on 团结1:
+		// solid collider x in [-1.20..+1.20], y in [9.48..11.22];
+		// submit trigger x in [-2.00..+2.00], y in [8.82..12.14])
+		struct ThroneGeom
+		{
+			double cx = 0.0;
+			double cy = 10.35;
+			double solidHalfX = 1.38; // includes player capsule clearance
+			double solidHalfY = 1.02;
+			double avoidMargin = 0.80;
+			double submitRingX = 1.72; // safe outer rectangle strictly outside solid & inside trigger
+			double submitRingY = 1.34;
+			bool known = false;
+			bool fixedMap1 = false;
+			double obsMinX = 1e9;
+			double obsMaxX = -1e9;
+			double obsMinY = 1e9;
+			double obsMaxY = -1e9;
+
+			void observeTrigger(double px, double py)
+			{
+				if (fixedMap1) return; // Map 1 already calibrated from 4-direction probe
+				obsMinX = std::min(obsMinX, px);
+				obsMaxX = std::max(obsMaxX, px);
+				obsMinY = std::min(obsMinY, py);
+				obsMaxY = std::max(obsMaxY, py);
+				if (!known)
+				{
+					cx = px;
+					cy = py;
+					known = true;
+				}
+				else if (obsMaxX - obsMinX > 0.6 || obsMaxY - obsMinY > 0.6)
+				{
+					cx = 0.5 * (obsMinX + obsMaxX);
+					cy = 0.5 * (obsMinY + obsMaxY);
+				}
+			}
+
+			// Closest safe target on the outer submit RECTANGLE (unlike an ellipse, its
+			// diagonal corners stay well outside the rectangular solid chair collider!).
+			void nearestSubmitTarget(double px, double py, double& ox, double& oy) const
+			{
+				const double rx = submitRingX;
+				const double ry = submitRingY;
+				const double minX = cx - rx, maxX = cx + rx;
+				const double minY = cy - ry, maxY = cy + ry;
+				const bool inside = (px > minX && px < maxX && py > minY && py < maxY);
+				if (!inside)
+				{
+					ox = std::max(minX, std::min(maxX, px));
+					oy = std::max(minY, std::min(maxY, py));
+					return;
+				}
+				// Project straight out to nearest edge
+				const double dL = px - minX;
+				const double dR = maxX - px;
+				const double dB = py - minY;
+				const double dT = maxY - py;
+				const double m = std::min(std::min(dL, dR), std::min(dB, dT));
+				if (m == dL) { ox = minX; oy = py; }
+				else if (m == dR) { ox = maxX; oy = py; }
+				else if (m == dB) { ox = px; oy = minY; }
+				else { ox = px; oy = maxY; }
+			}
+		};
+
+		enum class ActionKind
+		{
+			Wait,
+			DropItem,
+			PickKey,
+			UnlockDoor,
+			SubmitOrder,
+			PlaceOnPool,
+			PickFromPool,
+			PickGroundBox
+		};
+
+		struct PlannedAction
+		{
+			ActionKind kind = ActionKind::Wait;
+			int targetBoxId = 0;
+			int targetDefineId = 0;
+			int targetCellId = 0;
+			int targetToCellId = 0; // pre-verified destination cell for pool consolidation
+			bool targetAllow3Merge = false; // only true when consolidation intentionally allows 3-merge
+			int targetOrderId = 0;
+			std::string reason;
+		};
+
+		// Read a small Lua hash table (hmask <= 63) in a single pread64 and decode string keys.
+		// Immune to 1-char/2-char GCstr scan collisions ("x", "y", "id", "obj").
+		void readSmallHashTable(
+			const LuaMemory& mem,
+			std::uint64_t tableAddr,
+			std::map<std::string, std::uint64_t>& out)
+		{
+			out.clear();
+			std::uint64_t arr = 0, node = 0;
+			std::uint32_t asize = 0, hmask = 0;
+			if (!mem.tableHeader(tableAddr, arr, node, asize, hmask) ||
+				node == 0 || hmask > 63u)
+			{
+				return;
+			}
+			const std::size_t count = static_cast<std::size_t>(hmask) + 1u;
+			std::vector<std::uint64_t> raw(count * 3u);
+			if (!mem.readBytes(node, raw.data(), count * 24u)) return;
+			for (std::size_t i = 0; i < count; ++i)
+			{
+				const std::uint64_t val = raw[i * 3u];
+				const std::uint64_t key = raw[i * 3u + 1u];
+				if (key == 0xFFFFFFFFFFFFFFFFULL || val == 0xFFFFFFFFFFFFFFFFULL) continue;
+				std::string ks;
+				if (mem.decodeString(key, ks))
+				{
+					out[ks] = val;
+				}
+			}
+		}
+
+		bool getFieldNum(
+			const std::map<std::string, std::uint64_t>& fields,
+			const std::string& key,
+			double& out)
+		{
+			const auto it = fields.find(key);
+			return it != fields.end() && LuaMemory::decodeNumber(it->second, out);
+		}
+
+		bool getFieldInt(
+			const std::map<std::string, std::uint64_t>& fields,
+			const std::string& key,
+			int& out)
+		{
+			double v = 0.0;
+			if (!getFieldNum(fields, key, v)) return false;
+			out = static_cast<int>(std::llround(v));
+			return true;
+		}
+
+		bool getFieldBool(
+			const std::map<std::string, std::uint64_t>& fields,
+			const std::string& key,
+			bool& out)
+		{
+			const auto it = fields.find(key);
+			return it != fields.end() && LuaMemory::decodeBoolean(it->second, out);
+		}
+
+		// Collect all table-typed values from both array and hash parts of a Lua table.
+		void collectSubTables(
+			const LuaMemory& mem,
+			std::uint64_t tableAddr,
+			std::vector<std::pair<int, std::uint64_t>>& out)
+		{
+			out.clear();
+			std::uint64_t arr = 0, node = 0;
+			std::uint32_t asize = 0, hmask = 0;
+			if (!mem.tableHeader(tableAddr, arr, node, asize, hmask)) return;
+			if (asize > 0 && asize <= 16384u && LuaMemory::isPlausibleAddress(arr, asize * 8ULL))
+			{
+				std::vector<std::uint64_t> av(asize);
+				if (mem.readBytes(arr, av.data(), static_cast<std::size_t>(asize) * 8u))
+				{
+					for (std::uint32_t i = 0; i < asize; ++i)
+					{
+						std::uint64_t sub = 0;
+						if (LuaMemory::decodeTable(av[i], sub))
+						{
+							out.push_back(std::make_pair(static_cast<int>(i), sub));
+						}
+					}
+				}
+			}
+			else if (asize > 16384u)
+			{
+				warning() << "collectSubTables: array part too large (asize=" << asize << ")\n";
+			}
+			if (node != 0 && hmask <= 16384u)
+			{
+				const std::size_t count = static_cast<std::size_t>(hmask) + 1u;
+				std::vector<std::uint64_t> nv(count * 3u);
+				if (mem.readBytes(node, nv.data(), count * 24u))
+				{
+					for (std::size_t i = 0; i < count; ++i)
+					{
+						const std::uint64_t val = nv[i * 3u];
+						const std::uint64_t key = nv[i * 3u + 1u];
+						if (key == 0xFFFFFFFFFFFFFFFFULL || val == 0xFFFFFFFFFFFFFFFFULL) continue;
+						std::uint64_t sub = 0;
+						if (!LuaMemory::decodeTable(val, sub)) continue;
+						double knum = 0.0;
+						const int keyIdx = LuaMemory::decodeNumber(key, knum)
+							? static_cast<int>(std::llround(knum)) : -1;
+						out.push_back(std::make_pair(keyIdx, sub));
+					}
+				}
+			}
+			else if (node != 0 && hmask > 16384u)
+			{
+				warning() << "collectSubTables: hash part too large (hmask=" << hmask << ")\n";
+			}
+		}
+
+		RoomState readRoomState(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			RoomState room;
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			if (viewMgrInstance == 0 || !has("_views") || !has("GameRoomPreparePanel"))
+			{
+				return room;
+			}
+
+			std::uint64_t viewsDictVal = 0, viewsDict = 0;
+			if (!mem.tableFind(viewMgrInstance, strs.at("_views"), viewsDictVal) ||
+				!LuaMemory::decodeTable(viewsDictVal, viewsDict))
+			{
+				return room;
+			}
+
+			std::uint64_t presVal = 0, presentor = 0;
+			if (!mem.tableFind(viewsDict, strs.at("GameRoomPreparePanel"), presVal) ||
+				!LuaMemory::decodeTable(presVal, presentor))
+			{
+				return room;
+			}
+
+			if (has("_status"))
+			{
+				std::uint64_t stVal = 0;
+				double stNum = 0.0;
+				if (mem.tableFind(presentor, strs.at("_status"), stVal) &&
+					LuaMemory::decodeNumber(stVal, stNum))
+				{
+					room.panelStatus = static_cast<int>(std::llround(stNum));
+				}
+			}
+
+			std::uint64_t pViewsVal = 0, pViews = 0, panelVal = 0, panelView = 0;
+			if (!mem.tableFind(presentor, strs.at("_views"), pViewsVal) ||
+				!LuaMemory::decodeTable(pViewsVal, pViews) ||
+				!mem.tableArrayGet(pViews, 1, panelVal) ||
+				!LuaMemory::decodeTable(panelVal, panelView))
+			{
+				return room;
+			}
+
+			room.panelOpen = (room.panelStatus < 0 || room.panelStatus == 3);
+			if (!room.panelOpen) return room;
+
+			int defineGameId = 0;
+			int defineRoomType = 0;
+			int defineMapId = 0;
+			if (has("roomDefine"))
+			{
+				std::uint64_t rdVal = 0, rd = 0;
+				if (mem.tableFind(panelView, strs.at("roomDefine"), rdVal) &&
+					LuaMemory::decodeTable(rdVal, rd))
+				{
+					std::uint64_t elem = 0;
+					double num = 0.0;
+					if (mem.tableArrayGet(rd, 1, elem) && LuaMemory::decodeNumber(elem, num))
+					{
+						defineGameId = static_cast<int>(std::llround(num));
+					}
+					if (mem.tableArrayGet(rd, 2, elem) && LuaMemory::decodeNumber(elem, num))
+					{
+						defineRoomType = static_cast<int>(std::llround(num));
+					}
+					std::uint64_t mapArrTab = 0;
+					if (mem.tableArrayGet(rd, 5, elem) && LuaMemory::decodeTable(elem, mapArrTab))
+					{
+						std::uint64_t m1 = 0;
+						if (mem.tableArrayGet(mapArrTab, 1, m1) && LuaMemory::decodeNumber(m1, num))
+						{
+							defineMapId = static_cast<int>(std::llround(num));
+						}
+					}
+					if (mem.tableArrayGet(rd, 7, elem))
+					{
+						mem.decodeString(elem, room.roomModeName);
+					}
+				}
+			}
+
+			if (has("roomInfo") && has("_fields") && has("name"))
+			{
+				std::uint64_t riVal = 0, ri = 0, fVal = 0, fTab = 0;
+				if (mem.tableFind(panelView, strs.at("roomInfo"), riVal) &&
+					LuaMemory::decodeTable(riVal, ri) &&
+					mem.tableFind(ri, strs.at("_fields"), fVal) &&
+					LuaMemory::decodeTable(fVal, fTab))
+				{
+					std::uint64_t arr = 0, node = 0;
+					std::uint32_t asize = 0, hmask = 0;
+					if (mem.tableHeader(fTab, arr, node, asize, hmask) && node != 0)
+					{
+						for (std::uint32_t i = 0; i <= hmask; ++i)
+						{
+							std::uint64_t rec[3];
+							if (!mem.readBytes(node + static_cast<std::uint64_t>(i) * 24ULL, rec, 24)) break;
+							if (rec[0] == 0xFFFFFFFFFFFFFFFFULL) continue;
+							std::uint64_t descTab = 0;
+							if (!LuaMemory::decodeTable(rec[1], descTab)) continue;
+							std::uint64_t nameVal = 0;
+							std::string fieldName;
+							if (!mem.tableFind(descTab, strs.at("name"), nameVal) ||
+								!mem.decodeString(nameVal, fieldName))
+							{
+								continue;
+							}
+							double num = 0.0;
+							if (fieldName == "roomId" && LuaMemory::decodeNumber(rec[0], num))
+							{
+								room.roomId = static_cast<std::int64_t>(std::llround(num));
+							}
+							else if (fieldName == "gameId" && LuaMemory::decodeNumber(rec[0], num))
+							{
+								room.gameId = static_cast<int>(std::llround(num));
+							}
+							else if (fieldName == "roomType" && LuaMemory::decodeNumber(rec[0], num))
+							{
+								room.roomType = static_cast<int>(std::llround(num));
+							}
+							else if (fieldName == "mapId" && LuaMemory::decodeNumber(rec[0], num))
+							{
+								room.mapId = static_cast<int>(std::llround(num));
+							}
+							else if (fieldName == "roomName")
+							{
+								mem.decodeString(rec[0], room.roomName);
+							}
+						}
+					}
+				}
+			}
+
+			if (room.gameId == 0 && defineGameId != 0) room.gameId = defineGameId;
+			if (room.roomType == 0 && defineRoomType != 0) room.roomType = defineRoomType;
+			if (room.mapId == 0 && defineMapId != 0) room.mapId = defineMapId;
+			room.isMatchHouseRoom = (room.gameId == 3 || defineGameId == 3);
+			return room;
+		}
+
+		bool isViewOpen(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			if (viewMgrInstance == 0 || !has("_views") || !has("CombineGameMainPanel"))
+			{
+				return false;
+			}
+			std::uint64_t viewsDictVal = 0, viewsDict = 0;
+			if (!mem.tableFind(viewMgrInstance, strs.at("_views"), viewsDictVal) ||
+				!LuaMemory::decodeTable(viewsDictVal, viewsDict))
+			{
+				return false;
+			}
+			std::uint64_t presVal = 0, presentor = 0;
+			if (!mem.tableFind(viewsDict, strs.at("CombineGameMainPanel"), presVal) ||
+				!LuaMemory::decodeTable(presVal, presentor))
+			{
+				return false;
+			}
+			if (has("_status"))
+			{
+				std::uint64_t stVal = 0;
+				double stNum = 0.0;
+				if (mem.tableFind(presentor, strs.at("_status"), stVal) &&
+					LuaMemory::decodeNumber(stVal, stNum))
+				{
+					const int st = static_cast<int>(std::llround(stNum));
+					if (st != 3) return false;
+				}
+			}
+			return true;
+		}
+
+		bool isEndPanelOpen(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			if (viewMgrInstance == 0 || !has("_views")) return false;
+			std::uint64_t viewsDictVal = 0, viewsDict = 0;
+			if (!mem.tableFind(viewMgrInstance, strs.at("_views"), viewsDictVal) ||
+				!LuaMemory::decodeTable(viewsDictVal, viewsDict))
+			{
+				return false;
+			}
+			const char* const endViews[] = {
+				"CombineGameResultPanel",
+				"CombineGameVictoryPanel",
+				"CombineGameTeamVictoryPanel"
+			};
+			for (std::size_t i = 0; i < sizeof(endViews) / sizeof(endViews[0]); ++i)
+			{
+				if (!has(endViews[i])) continue;
+				std::uint64_t pv = 0, pt = 0;
+				if (mem.tableFind(viewsDict, strs.at(endViews[i]), pv) &&
+					LuaMemory::decodeTable(pv, pt))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		bool resolveHandles(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs,
+			CachedHandles& out)
+		{
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			auto subTab = [&](std::uint64_t tab, const std::string& k) -> std::uint64_t
+			{
+				if (tab == 0 || !has(k)) return 0;
+				std::uint64_t v = 0, sub = 0;
+				if (mem.tableFind(tab, strs.at(k), v) && LuaMemory::decodeTable(v, sub))
+				{
+					return sub;
+				}
+				return 0;
+			};
+
+			out = CachedHandles();
+			const std::uint64_t viewsDict = subTab(viewMgrInstance, "_views");
+			out.mainPresentor = subTab(viewsDict, "CombineGameMainPanel");
+			const std::uint64_t mainViews = subTab(out.mainPresentor, "_views");
+			if (mainViews == 0) return false;
+
+			std::uint64_t v1Val = 0, v2Val = 0;
+			if (!mem.tableArrayGet(mainViews, 1, v1Val) ||
+				!LuaMemory::decodeTable(v1Val, out.mainView))
+			{
+				return false;
+			}
+			if (mem.tableArrayGet(mainViews, 2, v2Val))
+			{
+				LuaMemory::decodeTable(v2Val, out.orderView);
+			}
+
+			out.triggerHandler = subTab(out.mainView, "triggerHandler");
+			out.playerMo = subTab(out.mainView, "_playerMo");
+			if (out.triggerHandler == 0) return false;
+
+			out.triggerMap = subTab(out.triggerHandler, "_map");
+			out.scene = subTab(out.triggerHandler, "_scene");
+			if (out.scene == 0) return false;
+
+			const std::uint64_t userPlayer = subTab(out.scene, "_userPlayer");
+			out.mover = subTab(userPlayer, "mover");
+			if (out.mover == 0) return false;
+
+			if (out.playerMo != 0)
+			{
+				std::map<std::string, std::uint64_t> pFields;
+				readSmallHashTable(mem, out.playerMo, pFields);
+				int camp = 1;
+				if (getFieldInt(pFields, "camp", camp) && camp > 0)
+				{
+					out.camp = camp;
+				}
+			}
+
+			const std::uint64_t imgr = subTab(out.scene, "interactionMgr");
+			const std::uint64_t fmap = subTab(imgr, "fixedHandlerMap");
+			const std::uint64_t fix501 = subTab(fmap, "Fix_501");
+			const std::uint64_t pools = subTab(fix501, "syntheticPools");
+			if (pools != 0)
+			{
+				std::vector<std::pair<int, std::uint64_t>> poolList;
+				collectSubTables(mem, pools, poolList);
+				for (std::size_t i = 0; i < poolList.size(); ++i)
+				{
+					std::map<std::string, std::uint64_t> pf;
+					readSmallHashTable(mem, poolList[i].second, pf);
+					int pCamp = 0, pMap = 0;
+					getFieldInt(pf, "camp", pCamp);
+					getFieldInt(pf, "mapId", pMap);
+					if (out.poolBuild == 0 || pCamp == out.camp)
+					{
+						out.poolBuild = poolList[i].second;
+						if (pMap > 0) out.mapId = pMap;
+					}
+				}
+			}
+
+			const std::uint64_t fix2203 = subTab(fmap, "Fix_2203");
+			const std::uint64_t doors = subTab(fix2203, "doorBuilds");
+			if (doors != 0)
+			{
+				std::vector<std::pair<int, std::uint64_t>> doorList;
+				collectSubTables(mem, doors, doorList);
+				if (!doorList.empty())
+				{
+					out.magicDoorBuild = doorList[0].second;
+				}
+			}
+
+			if (has("CombineGameModel") && has("instance"))
+			{
+				const std::uint64_t modelCls =
+					mem.findClassTable(strs.at("CombineGameModel"), strs.at("instance"));
+				out.modelInst = subTab(modelCls, "instance");
+				if (modelCls != 0 && has("Build"))
+				{
+					const std::uint64_t buildTab = subTab(modelCls, "Build");
+					if (buildTab != 0)
+					{
+						std::map<std::string, std::uint64_t> bf;
+						readSmallHashTable(mem, buildTab, bf);
+						int orderId = 0;
+						if (getFieldInt(bf, "Order", orderId) && orderId > 0)
+						{
+							out.buildOrderId = orderId;
+						}
+					}
+				}
+			}
+
+			return out.modelInst != 0 && out.poolBuild != 0;
+		}
+
+		bool loadPoolLayout(
+			const LuaMemory& mem,
+			const CachedHandles& handles,
+			const std::map<std::string, LuaStringAddress>& strs,
+			PoolLayout& layout)
+		{
+			if (handles.poolBuild == 0 || strs.find("gridList") == strs.end()) return false;
+			std::uint64_t glVal = 0, glTab = 0;
+			if (!mem.tableFind(handles.poolBuild, strs.at("gridList"), glVal) ||
+				!LuaMemory::decodeTable(glVal, glTab))
+			{
+				return false;
+			}
+			if (layout.gridListTable == glTab && !layout.cells.empty())
+			{
+				return true;
+			}
+
+			std::vector<std::pair<int, std::uint64_t>> cellTables;
+			collectSubTables(mem, glTab, cellTables);
+			if (cellTables.empty()) return false;
+
+			layout = PoolLayout();
+			layout.mapId = handles.mapId;
+			layout.gridListTable = glTab;
+			layout.minX = 1e9;
+			layout.maxX = -1e9;
+			layout.minY = 1e9;
+			layout.maxY = -1e9;
+
+			for (std::size_t i = 0; i < cellTables.size(); ++i)
+			{
+				std::map<std::string, std::uint64_t> cf;
+				readSmallHashTable(mem, cellTables[i].second, cf);
+				bool ignore = false;
+				getFieldBool(cf, "ignore", ignore);
+				if (ignore) continue;
+
+				HexCell cell;
+				if (!getFieldInt(cf, "id", cell.id) || cell.id <= 0) continue;
+				if (!getFieldNum(cf, "x", cell.x) || !getFieldNum(cf, "y", cell.y)) continue;
+				if (layout.idToIndex.find(cell.id) != layout.idToIndex.end()) continue;
+				cell.tableAddr = cellTables[i].second;
+
+				const int idx = static_cast<int>(layout.cells.size());
+				layout.idToIndex[cell.id] = idx;
+				layout.minX = std::min(layout.minX, cell.x);
+				layout.maxX = std::max(layout.maxX, cell.x);
+				layout.minY = std::min(layout.minY, cell.y);
+				layout.maxY = std::max(layout.maxY, cell.y);
+				layout.cells.push_back(std::move(cell));
+			}
+
+			if (layout.cells.empty()) return false;
+			layout.centerX = 0.5 * (layout.minX + layout.maxX);
+			layout.centerY = 0.5 * (layout.minY + layout.maxY);
+
+			// Build exact 6-neighbor hex adjacency (dx=1.4, dy=1.4, stagger=0.6 -> neighbor dist 1.40..1.62)
+			for (std::size_t i = 0; i < layout.cells.size(); ++i)
+			{
+				for (std::size_t j = i + 1; j < layout.cells.size(); ++j)
+				{
+					const double d = std::hypot(
+						layout.cells[i].x - layout.cells[j].x,
+						layout.cells[i].y - layout.cells[j].y);
+					if (d > 0.5 && d < 1.85)
+					{
+						layout.cells[i].neighbors.push_back(static_cast<int>(j));
+						layout.cells[j].neighbors.push_back(static_cast<int>(i));
+					}
+				}
+			}
+			return true;
+		}
+
+		bool isOrderTriggerId(int tid, const CachedHandles& handles)
+		{
+			return (handles.buildOrderId > 0 && tid == handles.buildOrderId) ||
+				tid == BuildOrderYellow || tid == BuildOrderRed || tid == BuildOrderBlack;
+		}
+
+		Snapshot readSnapshot(
+			const LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const CachedHandles& handles,
+			const std::map<std::string, LuaStringAddress>& strs,
+			const PoolLayout* layout = nullptr)
+		{
+			Snapshot snap;
+			auto has = [&](const std::string& k) { return strs.find(k) != strs.end(); };
+			auto subTab = [&](std::uint64_t tab, const std::string& k) -> std::uint64_t
+			{
+				if (tab == 0 || !has(k)) return 0;
+				std::uint64_t v = 0, sub = 0;
+				if (mem.tableFind(tab, strs.at(k), v) && LuaMemory::decodeTable(v, sub))
+				{
+					return sub;
+				}
+				return 0;
+			};
+
+			snap.viewActive = isViewOpen(mem, viewMgrInstance, strs);
+			if (!snap.viewActive) return snap;
+			snap.isEnded = isEndPanelOpen(mem, viewMgrInstance, strs);
+			snap.mapId = handles.mapId;
+			snap.camp = handles.camp;
+
+			// OrderPanel: remainingTimer, playStart
+			if (handles.orderView != 0)
+			{
+				std::uint64_t v = 0;
+				if (has("remainingTimer") &&
+					mem.tableFind(handles.orderView, strs.at("remainingTimer"), v))
+				{
+					LuaMemory::decodeNumber(v, snap.remainingTimer);
+				}
+				if (has("playStart") &&
+					mem.tableFind(handles.orderView, strs.at("playStart"), v))
+				{
+					LuaMemory::decodeBoolean(v, snap.playStart);
+				}
+			}
+
+			// MainPanel: dodge cooldown leftTime
+			if (handles.mainView != 0 && has("leftTime"))
+			{
+				std::uint64_t v = 0;
+				if (mem.tableFind(handles.mainView, strs.at("leftTime"), v))
+				{
+					LuaMemory::decodeNumber(v, snap.dodgeLeftTime);
+				}
+			}
+
+			// Player live world position (_userPlayer.mover._posX / _posY)
+			if (handles.mover != 0)
+			{
+				std::uint64_t v = 0;
+				if (has("_posX") && mem.tableFind(handles.mover, strs.at("_posX"), v))
+				{
+					LuaMemory::decodeNumber(v, snap.px);
+				}
+				if (has("_posY") && mem.tableFind(handles.mover, strs.at("_posY"), v))
+				{
+					LuaMemory::decodeNumber(v, snap.py);
+				}
+				if (has("_speed") && mem.tableFind(handles.mover, strs.at("_speed"), v))
+				{
+					LuaMemory::decodeNumber(v, snap.speed);
+				}
+			}
+
+			// PlayerMo: holdGrid, holdItem, camp, inEagle, strikeOff
+			if (handles.playerMo != 0)
+			{
+				std::map<std::string, std::uint64_t> pf;
+				readSmallHashTable(mem, handles.playerMo, pf);
+				getFieldInt(pf, "holdGrid", snap.holdGrid);
+				getFieldInt(pf, "holdItem", snap.holdItem);
+				getFieldInt(pf, "inEagle", snap.inEagle);
+				getFieldBool(pf, "strikeOff", snap.strikeOff);
+				int camp = 0;
+				if (getFieldInt(pf, "camp", camp) && camp > 0) snap.camp = camp;
+			}
+
+			// TriggerHandler: myGrid & _map
+			if (handles.triggerHandler != 0)
+			{
+				const std::uint64_t myGrid = subTab(handles.triggerHandler, "myGrid");
+				if (myGrid != 0)
+				{
+					std::map<std::string, std::uint64_t> gf;
+					readSmallHashTable(mem, myGrid, gf);
+					getFieldInt(gf, "id", snap.myGridId);
+					const auto bit = gf.find("box");
+					snap.myGridHasBox = (bit != gf.end() && bit->second != 0xFFFFFFFFFFFFFFFFULL);
+					getFieldBool(gf, "play", snap.myGridPlaying);
+				}
+				const std::uint64_t tmap = subTab(handles.triggerHandler, "_map");
+				if (tmap != 0)
+				{
+					std::vector<std::pair<int, std::uint64_t>> entries;
+					collectSubTables(mem, tmap, entries);
+					for (std::size_t i = 0; i < entries.size(); ++i)
+					{
+						std::map<std::string, std::uint64_t> tf;
+						readSmallHashTable(mem, entries[i].second, tf);
+						int tid = 0;
+						const bool hasId = getFieldInt(tf, "id", tid);
+						// Note: in game Lua, OrderBuild triggers omit `id` (nil == Build.Order)
+						if (!hasId)
+						{
+							bool isEnter = true;
+							getFieldBool(tf, "isEnter", isEnter);
+							if (isEnter && tf.find("obj") != tf.end())
+							{
+								snap.trigger.hasOrder = true;
+							}
+							continue;
+						}
+						if (isOrderTriggerId(tid, handles))
+						{
+							snap.trigger.hasOrder = true;
+						}
+						else if (tid == BuildBox)
+						{
+							const auto oit = tf.find("obj");
+							std::uint64_t objTab = 0;
+							if (oit != tf.end() && LuaMemory::decodeTable(oit->second, objTab))
+							{
+								std::map<std::string, std::uint64_t> of;
+								readSmallHashTable(mem, objTab, of);
+								int bid = 0;
+								if (getFieldInt(of, "id", bid) && bid > 0)
+								{
+									snap.trigger.boxIds.push_back(bid);
+								}
+							}
+						}
+						else if (tid == BuildItem)
+						{
+							snap.trigger.hasItem = true;
+						}
+					}
+				}
+			}
+
+			// CombineGameModel.instance: scores, orders, boxes, syntheticPoolData, items
+			if (handles.modelInst != 0)
+			{
+				const std::uint64_t scoresTab = subTab(handles.modelInst, "scores");
+				if (scoresTab != 0)
+				{
+					std::uint64_t sv = 0;
+					if (mem.tableArrayGet(scoresTab, static_cast<std::uint32_t>(snap.camp), sv))
+					{
+						LuaMemory::decodeNumber(sv, snap.score);
+					}
+				}
+
+				const std::uint64_t ordersRoot = subTab(handles.modelInst, "orders");
+				if (ordersRoot != 0)
+				{
+					std::uint64_t ov = 0, campOrders = 0;
+					if (mem.tableArrayGet(ordersRoot, static_cast<std::uint32_t>(snap.camp), ov) &&
+						LuaMemory::decodeTable(ov, campOrders))
+					{
+						std::vector<std::pair<int, std::uint64_t>> list;
+						collectSubTables(mem, campOrders, list);
+						for (std::size_t i = 0; i < list.size(); ++i)
+						{
+							std::map<std::string, std::uint64_t> of;
+							readSmallHashTable(mem, list[i].second, of);
+							OrderInfo oi;
+							if (getFieldInt(of, "id", oi.id) &&
+								getFieldInt(of, "defineId", oi.defineId) &&
+								oi.defineId >= 10001)
+							{
+								getFieldNum(of, "dispeatTime", oi.dispeatTime);
+								snap.orders.push_back(oi);
+							}
+						}
+					}
+				}
+
+				const std::uint64_t boxesTab = subTab(handles.modelInst, "boxes");
+				if (boxesTab != 0)
+				{
+					std::vector<std::pair<int, std::uint64_t>> list;
+					collectSubTables(mem, boxesTab, list);
+					for (std::size_t i = 0; i < list.size(); ++i)
+					{
+						std::map<std::string, std::uint64_t> bf;
+						readSmallHashTable(mem, list[i].second, bf);
+						BoxInfo bi;
+						if (getFieldInt(bf, "id", bi.id) && bi.id > 0 &&
+							getFieldInt(bf, "defineId", bi.defineId) && bi.defineId >= 10001)
+						{
+							getFieldInt(bf, "status", bi.status);
+							getFieldNum(bf, "x", bi.x);
+							getFieldNum(bf, "y", bi.y);
+							getFieldNum(bf, "dispeatTime", bi.dispeatTime);
+							snap.boxes[bi.id] = bi;
+						}
+					}
+				}
+
+				const std::uint64_t poolRoot = subTab(handles.modelInst, "syntheticPoolData");
+				if (poolRoot != 0)
+				{
+					std::uint64_t pv = 0, campPool = 0;
+					if (mem.tableArrayGet(poolRoot, static_cast<std::uint32_t>(snap.camp), pv) &&
+						LuaMemory::decodeTable(pv, campPool))
+					{
+						std::vector<std::pair<int, std::uint64_t>> list;
+						collectSubTables(mem, campPool, list);
+						for (std::size_t i = 0; i < list.size(); ++i)
+						{
+							std::map<std::string, std::uint64_t> sf;
+							readSmallHashTable(mem, list[i].second, sf);
+							int idx = 0, gid = -1;
+							if (getFieldInt(sf, "index", idx) && idx > 0)
+							{
+								getFieldInt(sf, "gridId", gid);
+								snap.poolSlotToBox[idx] = gid;
+							}
+						}
+					}
+				}
+
+				const std::uint64_t itemsTab = subTab(handles.modelInst, "items");
+				if (itemsTab != 0)
+				{
+					std::vector<std::pair<int, std::uint64_t>> list;
+					collectSubTables(mem, itemsTab, list);
+					for (std::size_t i = 0; i < list.size(); ++i)
+					{
+						std::map<std::string, std::uint64_t> itf;
+						readSmallHashTable(mem, list[i].second, itf);
+						ItemInfo ii;
+						if (getFieldInt(itf, "id", ii.id) &&
+							getFieldInt(itf, "defineId", ii.defineId))
+						{
+							getFieldInt(itf, "status", ii.status);
+							getFieldNum(itf, "x", ii.x);
+							getFieldNum(itf, "y", ii.y);
+							if (snap.holdItem > 0 && ii.id == snap.holdItem)
+							{
+								snap.holdItemDefineId = ii.defineId;
+							}
+							snap.items.push_back(ii);
+						}
+					}
+				}
+			}
+
+			// Map 2 magic door state (Fix_2203.doorBuilds[1])
+			if (handles.magicDoorBuild != 0)
+			{
+				std::map<std::string, std::uint64_t> df;
+				readSmallHashTable(mem, handles.magicDoorBuild, df);
+				int doorStatus = 0;
+				getFieldInt(df, "status", doorStatus);
+				getFieldNum(df, "leftTime", snap.map2DoorLeftTime);
+				snap.map2DoorOpen = (doorStatus != 0 || snap.map2DoorLeftTime > 0.2);
+			}
+			else if (snap.mapId == 1)
+			{
+				snap.map2DoorOpen = true;
+			}
+
+			// Per-cell merge animation flag (`gridList[i].play`) so we never run to or
+			// stand waiting on a hex cell while its merge animation is still playing.
+			if (layout != nullptr && has("play"))
+			{
+				const LuaStringAddress& playKey = strs.at("play");
+				for (std::size_t i = 0; i < layout->cells.size(); ++i)
+				{
+					const HexCell& c = layout->cells[i];
+					if (c.tableAddr == 0) continue;
+					std::uint64_t pv = 0;
+					bool playing = false;
+					if (mem.tableFind(c.tableAddr, playKey, pv) &&
+						LuaMemory::decodeBoolean(pv, playing) && playing)
+					{
+						snap.busyPoolCells.insert(c.id);
+					}
+				}
+			}
+			if (snap.myGridPlaying && snap.myGridId > 0)
+			{
+				snap.busyPoolCells.insert(snap.myGridId);
+			}
+
+			return snap;
+		}
+
+		int boxFamily(int defineId) { return defineId / 10000; }
+		int boxTier(int defineId) { return defineId % 10; }
+		int makeDefineId(int family, int tier) { return family * 10000 + tier; }
+
+		int orderBaseScore(int tier)
+		{
+			if (tier == 1) return 20;
+			if (tier == 2) return 60;
+			if (tier == 3) return 180;
+			if (tier == 4) return 600;
+			return 20;
+		}
+
+		bool isGroundPickable(const BoxInfo& b, const RoomBounds& room)
+		{
+			if (b.status != BoxStatusInit && b.status != BoxStatusGround && b.status != BoxStatusMouse)
+			{
+				return false;
+			}
+			return room.contains(b.x, b.y);
+		}
+
+		int cellDefineId(const Snapshot& snap, int cellId)
+		{
+			const auto sit = snap.poolSlotToBox.find(cellId);
+			if (sit == snap.poolSlotToBox.end() || sit->second <= 0) return 0;
+			const auto bit = snap.boxes.find(sit->second);
+			if (bit == snap.boxes.end()) return 0;
+			return bit->second.defineId;
+		}
+
+		int cellBoxId(const Snapshot& snap, int cellId)
+		{
+			const auto sit = snap.poolSlotToBox.find(cellId);
+			if (sit == snap.poolSlotToBox.end() || sit->second <= 0) return 0;
+			return sit->second;
+		}
+
+		int countEmptyCells(const Snapshot& snap, const PoolLayout& layout)
+		{
+			int empty = 0;
+			for (std::size_t i = 0; i < layout.cells.size(); ++i)
+			{
+				if (snap.busyPoolCells.count(layout.cells[i].id) != 0) continue;
+				if (cellDefineId(snap, layout.cells[i].id) == 0) ++empty;
+			}
+			return empty;
+		}
+
+		// Compute connected component size if defId is placed at cellIdx (which may be empty).
+		int componentSizeWith(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			int cellIdx,
+			int defId,
+			std::vector<int>* membersOut = nullptr)
+		{
+			std::vector<int> vis(layout.cells.size(), 0);
+			std::vector<int> q;
+			q.push_back(cellIdx);
+			vis[static_cast<std::size_t>(cellIdx)] = 1;
+			for (std::size_t head = 0; head < q.size(); ++head)
+			{
+				const int cur = q[head];
+				const std::vector<int>& nbrs = layout.cells[static_cast<std::size_t>(cur)].neighbors;
+				for (std::size_t ni = 0; ni < nbrs.size(); ++ni)
+				{
+					const int nb = nbrs[ni];
+					if (vis[static_cast<std::size_t>(nb)]) continue;
+					if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(nb)].id) == defId)
+					{
+						vis[static_cast<std::size_t>(nb)] = 1;
+						q.push_back(nb);
+					}
+				}
+			}
+			if (membersOut != nullptr) *membersOut = q;
+			return static_cast<int>(q.size());
+		}
+
+		// Compute how many boxes of nextDef = defId + 1 are needed across active orders
+		// (accounting for existing higher-tier boxes on pool or inner ground).
+		int computeDemandForNextTier(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			const RoomBounds& room,
+			int defId)
+		{
+			const int fam = boxFamily(defId);
+			const int tier = boxTier(defId);
+			if (fam < 1 || fam > 5 || tier < 1 || tier >= 4) return 0;
+
+			int poolCnt[5] = {0, 0, 0, 0, 0};
+			int groundCnt[5] = {0, 0, 0, 0, 0};
+			for (std::size_t i = 0; i < layout.cells.size(); ++i)
+			{
+				const int d = cellDefineId(snap, layout.cells[i].id);
+				if (d > 0 && boxFamily(d) == fam)
+				{
+					const int t = boxTier(d);
+					if (t >= 1 && t <= 4) ++poolCnt[t];
+				}
+			}
+			for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+			{
+				if (boxFamily(it->second.defineId) == fam && isGroundPickable(it->second, room))
+				{
+					const int t = boxTier(it->second.defineId);
+					if (t >= 1 && t <= 4) ++groundCnt[t];
+				}
+			}
+
+			int directDemand[5] = {0, 0, 0, 0, 0};
+			for (std::size_t i = 0; i < snap.orders.size(); ++i)
+			{
+				if (boxFamily(snap.orders[i].defineId) == fam)
+				{
+					const int t = boxTier(snap.orders[i].defineId);
+					if (t >= 1 && t <= 4) ++directDemand[t];
+				}
+			}
+
+			// Propagate net demand top-down from tier 4 to tier+1
+			int need[5] = {0, 0, 0, 0, 0};
+			for (int t = 4; t > tier; --t)
+			{
+				const int totalReq = directDemand[t] + need[t];
+				const int have = poolCnt[t] + groundCnt[t];
+				const int deficit = std::max(0, totalReq - have);
+				if (t == tier + 1)
+				{
+					return deficit;
+				}
+				if (deficit > 0)
+				{
+					// 1->3, 2->5, 3->8, 4->10 ...
+					const int subNeed = (deficit == 1) ? 3 :
+						(deficit == 2) ? 5 : (deficit * 5 + 1) / 2;
+					need[t - 1] += subNeed;
+				}
+			}
+			return 0;
+		}
+
+		// Tutorial-aligned 5-merge policy (5 -> 2 saves ~17% materials vs 3 -> 1):
+		// Default to 5-merge throughout Stage 1 & Stage 2 whenever the pool has room,
+		// falling back to 3-merge only in endgame rush, crowded pools, or urgent low-stock orders.
+		bool shouldAimFiveMerge(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			const RoomBounds& room,
+			int defId)
+		{
+			const int tier = boxTier(defId);
+			if (tier < 1 || tier >= 4) return false;
+			if (snap.remainingTimer > 1.0 && snap.remainingTimer < 45.0) return false;
+
+			const int empty = countEmptyCells(snap, layout);
+			if (empty < (tier == 3 ? 10 : 8)) return false;
+
+			const int nextNeed = computeDemandForNextTier(snap, layout, room, defId);
+			// Count total available of defId (pool + inner ground + held)
+			int avail = 0;
+			if (snap.holdGrid > 0)
+			{
+				const auto hit = snap.boxes.find(snap.holdGrid);
+				if (hit != snap.boxes.end() && hit->second.defineId == defId) ++avail;
+			}
+			for (std::size_t i = 0; i < layout.cells.size(); ++i)
+			{
+				if (cellDefineId(snap, layout.cells[i].id) == defId) ++avail;
+			}
+			for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+			{
+				if (it->second.defineId == defId && isGroundPickable(it->second, room)) ++avail;
+			}
+
+			// Late-mid game exception: if an active order urgently needs the next tier
+			// and we only have 3..4 pieces available, 3-merge to cash out quickly.
+			if (tier == 3 && nextNeed == 1 && avail >= 3 && avail < 5 &&
+				snap.remainingTimer > 1.0 && snap.remainingTimer < 120.0)
+			{
+				return false;
+			}
+			if (tier <= 2 && nextNeed == 1 && avail >= 3 && avail < 5 &&
+				snap.remainingTimer > 1.0 && snap.remainingTimer < 90.0)
+			{
+				return false;
+			}
+			return true;
+		}
+
+		// Choose the best empty hex cell for placing defId.
+		// Supports instant 5-merge, smart 2+bridge+2 staging for 5-merge,
+		// chain-friendly 3-merge, and tidy throne-adjacent clustering.
+		// `excludeCellId` prevents ever placing a box right back on the cell we just lifted it from.
+		// `forceMerge3` allows an intentional 3-merge when consolidating scattered pool pieces.
+		int chooseBestPoolCell(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			const RoomBounds& room,
+			double orderX,
+			double orderY,
+			int defId,
+			double refX,
+			double refY,
+			int excludeCellId = 0,
+			bool forceMerge3 = false)
+		{
+			const int n = static_cast<int>(layout.cells.size());
+			if (n == 0) return 0;
+
+			const bool prefer5 = forceMerge3 ? false : shouldAimFiveMerge(snap, layout, room, defId);
+			const int tier = boxTier(defId);
+			const int nextDef = (tier < 4) ? (defId + 1) : 0;
+
+			auto isExcluded = [&](int cid) -> bool
+			{
+				return excludeCellId > 0 && cid == excludeCellId;
+			};
+
+			auto adjCountOf = [&](int idx, int targetDef) -> int
+			{
+				if (targetDef <= 0) return 0;
+				int cnt = 0;
+				const std::vector<int>& nbrs = layout.cells[static_cast<std::size_t>(idx)].neighbors;
+				for (std::size_t i = 0; i < nbrs.size(); ++i)
+				{
+					if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(nbrs[i])].id) == targetDef)
+					{
+						++cnt;
+					}
+				}
+				return cnt;
+			};
+
+			auto emptyNbrCount = [&](int idx) -> int
+			{
+				int cnt = 0;
+				const std::vector<int>& nbrs = layout.cells[static_cast<std::size_t>(idx)].neighbors;
+				for (std::size_t i = 0; i < nbrs.size(); ++i)
+				{
+					if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(nbrs[i])].id) == 0)
+					{
+						++cnt;
+					}
+				}
+				return cnt;
+			};
+
+			int bestCellId = 0;
+			double bestScore = -1e18;
+
+			// 1. Check for immediate 5-merge (compSize >= 5) when tier < 4
+			if (tier < 4)
+			{
+				for (int i = 0; i < n; ++i)
+				{
+					const HexCell& c = layout.cells[static_cast<std::size_t>(i)];
+					if (isExcluded(c.id)) continue;
+					if (snap.busyPoolCells.count(c.id) != 0) continue;
+					if (cellDefineId(snap, c.id) != 0) continue;
+					const int cs = componentSizeWith(snap, layout, i, defId);
+					if (cs >= 5)
+					{
+						const int nextAdj = adjCountOf(i, nextDef);
+						const double dRef = std::hypot(c.x - refX, c.y + 0.5 - refY);
+						const double dOrd = std::hypot(c.x - orderX, c.y - orderY);
+						const double sc = 10000.0 + (cs == 5 ? 200.0 : 0.0) +
+							nextAdj * 120.0 - dRef * 3.0 - dOrd * 1.5;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							bestCellId = c.id;
+						}
+					}
+				}
+				if (bestCellId > 0) return bestCellId;
+			}
+
+			// 2. If NOT preferring 5-merge, trigger immediate 3-merge (prefer exact 3 & chain next to nextDef)
+			if (tier < 4 && !prefer5)
+			{
+				for (int i = 0; i < n; ++i)
+				{
+					const HexCell& c = layout.cells[static_cast<std::size_t>(i)];
+					if (isExcluded(c.id)) continue;
+					if (snap.busyPoolCells.count(c.id) != 0) continue;
+					if (cellDefineId(snap, c.id) != 0) continue;
+					const int cs = componentSizeWith(snap, layout, i, defId);
+					if (cs >= 3)
+					{
+						const int nextAdj = adjCountOf(i, nextDef);
+						const double dRef = std::hypot(c.x - refX, c.y + 0.5 - refY);
+						const double dOrd = std::hypot(c.x - orderX, c.y - orderY);
+						const double sc = 8000.0 + (cs == 3 ? 60.0 : 0.0) +
+							nextAdj * 120.0 - dRef * 3.0 - dOrd * 1.5;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							bestCellId = c.id;
+						}
+					}
+				}
+				if (bestCellId > 0) return bestCellId;
+			}
+
+			// 3. If preferring 5-merge, try 2 + empty bridge + 2 staging without premature 3-merge
+			if (tier < 4 && prefer5)
+			{
+				// Find existing components of defId on pool
+				std::vector<int> vis(static_cast<std::size_t>(n), 0);
+				std::vector<std::vector<int>> comps;
+				for (int i = 0; i < n; ++i)
+				{
+					if (vis[static_cast<std::size_t>(i)]) continue;
+					if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(i)].id) != defId) continue;
+					std::vector<int> mems;
+					componentSizeWith(snap, layout, i, defId, &mems);
+					for (std::size_t k = 0; k < mems.size(); ++k)
+					{
+						vis[static_cast<std::size_t>(mems[k])] = 1;
+					}
+					comps.push_back(std::move(mems));
+				}
+
+				int countOf2 = 0, countOf1 = 0;
+				int pairIdx = -1;
+				for (std::size_t c = 0; c < comps.size(); ++c)
+				{
+					if (comps[c].size() == 2) { ++countOf2; pairIdx = static_cast<int>(c); }
+					else if (comps[c].size() == 1) ++countOf1;
+				}
+
+				// Helper: does empty cell `e` have an empty neighbor `bridge` that touches `comp`?
+				auto bestBridgeScore = [&](int candIdx, const std::vector<int>& targetComp) -> double
+				{
+					double bBest = -1e9;
+					const std::vector<int>& cNbrs =
+						layout.cells[static_cast<std::size_t>(candIdx)].neighbors;
+					for (std::size_t bi = 0; bi < cNbrs.size(); ++bi)
+					{
+						const int b = cNbrs[bi];
+						if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(b)].id) != 0)
+						{
+							continue;
+						}
+						bool touchesComp = false;
+						const std::vector<int>& bNbrs =
+							layout.cells[static_cast<std::size_t>(b)].neighbors;
+						for (std::size_t j = 0; j < bNbrs.size() && !touchesComp; ++j)
+						{
+							for (std::size_t m = 0; m < targetComp.size(); ++m)
+							{
+								if (bNbrs[j] == targetComp[m]) { touchesComp = true; break; }
+							}
+						}
+						if (touchesComp)
+						{
+							const double bs = 50.0 + adjCountOf(b, nextDef) * 40.0 +
+								emptyNbrCount(b) * 3.0;
+							if (bs > bBest) bBest = bs;
+						}
+					}
+					return bBest;
+				};
+
+				if (countOf2 == 1 && countOf1 == 0 && pairIdx >= 0)
+				{
+					// Start the 2nd pair across an empty bridge from the 1st pair
+					for (int i = 0; i < n; ++i)
+					{
+						const HexCell& c = layout.cells[static_cast<std::size_t>(i)];
+						if (isExcluded(c.id)) continue;
+						if (snap.busyPoolCells.count(c.id) != 0) continue;
+						if (cellDefineId(snap, c.id) != 0) continue;
+						if (componentSizeWith(snap, layout, i, defId) != 1) continue; // avoid premature 3-merge
+						const double bs = bestBridgeScore(i, comps[static_cast<std::size_t>(pairIdx)]);
+						if (bs < 0.0) continue;
+						if (emptyNbrCount(i) < 2) continue; // need room for its partner + bridge
+						const double dRef = std::hypot(c.x - refX, c.y + 0.5 - refY);
+						const double sc = 6000.0 + bs - dRef * 2.5;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							bestCellId = c.id;
+						}
+					}
+					if (bestCellId > 0) return bestCellId;
+				}
+				else if (countOf2 == 1 && countOf1 >= 1 && pairIdx >= 0)
+				{
+					// Complete the 2nd pair (compSize == 2) without touching the 1st pair
+					for (int i = 0; i < n; ++i)
+					{
+						const HexCell& c = layout.cells[static_cast<std::size_t>(i)];
+						if (isExcluded(c.id)) continue;
+						if (snap.busyPoolCells.count(c.id) != 0) continue;
+						if (cellDefineId(snap, c.id) != 0) continue;
+						if (componentSizeWith(snap, layout, i, defId) != 2) continue;
+						// Ensure the resulting pair still has an empty bridge to the 1st pair
+						const double bs1 = bestBridgeScore(i, comps[static_cast<std::size_t>(pairIdx)]);
+						// Also check if its existing single neighbor already touches a bridge
+						bool hasBridge = (bs1 > 0.0);
+						if (!hasBridge)
+						{
+							const std::vector<int>& nbrs = c.neighbors;
+							for (std::size_t j = 0; j < nbrs.size(); ++j)
+							{
+								if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(nbrs[j])].id) == defId &&
+									bestBridgeScore(nbrs[j], comps[static_cast<std::size_t>(pairIdx)]) > 0.0)
+								{
+									hasBridge = true;
+									break;
+								}
+							}
+						}
+						if (!hasBridge) continue;
+						const double dRef = std::hypot(c.x - refX, c.y + 0.5 - refY);
+						const double sc = 6500.0 + std::max(0.0, bs1) - dRef * 2.5;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							bestCellId = c.id;
+						}
+					}
+					if (bestCellId > 0) return bestCellId;
+				}
+			}
+
+			// 4. General placement: pair up singles (compSize == 2), start fresh cluster
+			//    clustered by family (reserves near the throne), and avoid premature 3-merge
+			//    when 5-merge staging is active.
+			const int myFam = boxFamily(defId);
+			for (int i = 0; i < n; ++i)
+			{
+				const HexCell& c = layout.cells[static_cast<std::size_t>(i)];
+				if (isExcluded(c.id)) continue;
+				if (snap.busyPoolCells.count(c.id) != 0) continue;
+				if (cellDefineId(snap, c.id) != 0) continue;
+				const int cs = (tier < 4) ? componentSizeWith(snap, layout, i, defId) : 1;
+				const int nextAdj = adjCountOf(i, nextDef);
+				const int freeNbrs = emptyNbrCount(i);
+				int diffFamAdj = 0;
+				const std::vector<int>& nbrs = c.neighbors;
+				for (std::size_t ni = 0; ni < nbrs.size(); ++ni)
+				{
+					const int nd = cellDefineId(snap, layout.cells[static_cast<std::size_t>(nbrs[ni])].id);
+					if (nd > 0 && boxFamily(nd) != myFam) ++diffFamAdj;
+				}
+				const double dRef = std::hypot(c.x - refX, c.y + 0.5 - refY);
+				const double dOrd = std::hypot(c.x - orderX, c.y - orderY);
+
+				double sc = 0.0;
+				if (cs == 2)
+				{
+					sc = 4000.0 + nextAdj * 65.0 + freeNbrs * 14.0 - diffFamAdj * 38.0 -
+						dRef * 2.5 - dOrd * 1.0;
+				}
+				else if (cs == 1)
+				{
+					sc = 2200.0 + nextAdj * 45.0 + freeNbrs * 16.0 - diffFamAdj * 42.0 -
+						dRef * 2.0 - dOrd * 1.5;
+				}
+				else
+				{
+					// Avoid breaking a 5-merge cluster with a premature 3-merge when prefer5 is true
+					sc = (prefer5 ? 700.0 : 3200.0) + nextAdj * 80.0 - dRef * 2.5 - dOrd * 1.0;
+				}
+
+				// Park Tier-3/Tier-4 reserves along the upper/outer cells closest to Submit Throne
+				if (tier >= 3)
+				{
+					sc -= dOrd * 8.0;
+					sc -= freeNbrs * 4.0;
+				}
+				else if (tier == 1)
+				{
+					// Keep Tier-1 staging slightly away from the throne so reserves own top row
+					sc += std::min(4.0, dOrd) * 1.5;
+				}
+
+				if (sc > bestScore)
+				{
+					bestScore = sc;
+					bestCellId = c.id;
+				}
+			}
+			// Ultimate fallback: only if literally no other empty cell existed, allow excludeCellId
+			if (bestCellId == 0 && excludeCellId > 0)
+			{
+				return chooseBestPoolCell(
+					snap, layout, room, orderX, orderY, defId, refX, refY, 0, forceMerge3);
+			}
+			return bestCellId;
+		}
+
+		// Estimate ground pickups needed to finish `orderDefId` using live pool + inner ground.
+		// Also returns `feasible` (whether inner room + pool currently has enough material for >= 1 step).
+		int estimateOrderPickups(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			const RoomBounds& room,
+			const std::map<int, std::int64_t>& blacklist,
+			std::int64_t nowUs,
+			int orderDefId,
+			bool& hasImmediateStock)
+		{
+			const int fam = boxFamily(orderDefId);
+			const int targetTier = boxTier(orderDefId);
+			hasImmediateStock = false;
+			if (fam < 1 || fam > 5 || targetTier < 1 || targetTier > 4) return 999;
+
+			int poolCnt[5] = {0, 0, 0, 0, 0};
+			int groundCnt[5] = {0, 0, 0, 0, 0};
+			for (std::size_t i = 0; i < layout.cells.size(); ++i)
+			{
+				const int d = cellDefineId(snap, layout.cells[i].id);
+				if (d > 0 && boxFamily(d) == fam)
+				{
+					const int t = boxTier(d);
+					if (t >= 1 && t <= 4) ++poolCnt[t];
+				}
+			}
+			for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+			{
+				const auto bit = blacklist.find(it->first);
+				if (bit != blacklist.end() && bit->second > nowUs) continue;
+				if (boxFamily(it->second.defineId) == fam && isGroundPickable(it->second, room))
+				{
+					const int t = boxTier(it->second.defineId);
+					if (t >= 1 && t <= 4) ++groundCnt[t];
+				}
+			}
+
+			int need[5] = {0, 0, 0, 0, 0};
+			need[targetTier] = 1;
+			int pickups = 0;
+			for (int t = targetTier; t >= 1; --t)
+			{
+				int rem = need[t];
+				const int fromPool = std::min(rem, poolCnt[t]);
+				rem -= fromPool;
+				if (t == targetTier && fromPool > 0)
+				{
+					hasImmediateStock = true;
+					return 1; // already on pool!
+				}
+				const int fromGround = std::min(rem, groundCnt[t]);
+				rem -= fromGround;
+				pickups += fromGround;
+				if (fromGround > 0) hasImmediateStock = true;
+				if (rem > 0 && t > 1)
+				{
+					// Also check if disconnected pool pieces of tier t-1 can be consolidated
+					if (poolCnt[t - 1] >= 3) hasImmediateStock = true;
+					const int subNeed = (rem == 1) ? 3 :
+						(rem == 2) ? 5 : (rem * 5 + 1) / 2;
+					need[t - 1] += subNeed;
+				}
+				else if (rem > 0 && t == 1)
+				{
+					// Need future spawns
+					pickups += rem * 2;
+				}
+			}
+			return std::max(1, pickups);
+		}
+
+		// Verify a strictly productive (fromCellId -> toCellId) consolidation move on the pool
+		// BEFORE picking up a piece. Guarantees we never pick up a box only to place it right
+		// back on the same cell or bounce between two non-merging cells!
+		bool findBestConsolidationMove(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			int defId,
+			bool allow3Merge,
+			const std::map<int, std::int64_t>* cellPickCooldown,
+			std::int64_t nowUs,
+			int& outFromCellId,
+			int& outToCellId)
+		{
+			outFromCellId = 0;
+			outToCellId = 0;
+			const int n = static_cast<int>(layout.cells.size());
+			if (n == 0 || boxTier(defId) >= 4) return false;
+
+			auto isOnCooldown = [&](int cid) -> bool
+			{
+				if (cellPickCooldown == nullptr) return false;
+				const auto it = cellPickCooldown->find(cid);
+				return it != cellPickCooldown->end() && it->second > nowUs;
+			};
+
+			// Compute connected component size of `defId` at `toIdx`, treating `fromIdx` as empty
+			auto compSizeAfterMove = [&](int fromIdx, int toIdx) -> int
+			{
+				std::vector<int> vis(static_cast<std::size_t>(n), 0);
+				std::vector<int> q;
+				q.push_back(toIdx);
+				vis[static_cast<std::size_t>(toIdx)] = 1;
+				for (std::size_t head = 0; head < q.size(); ++head)
+				{
+					const int cur = q[head];
+					const std::vector<int>& nbrs = layout.cells[static_cast<std::size_t>(cur)].neighbors;
+					for (std::size_t ni = 0; ni < nbrs.size(); ++ni)
+					{
+						const int nb = nbrs[ni];
+						if (nb == fromIdx || vis[static_cast<std::size_t>(nb)]) continue;
+						if (cellDefineId(snap, layout.cells[static_cast<std::size_t>(nb)].id) == defId)
+						{
+							vis[static_cast<std::size_t>(nb)] = 1;
+							q.push_back(nb);
+						}
+					}
+				}
+				return static_cast<int>(q.size());
+			};
+
+			double bestScore = -1e18;
+			for (int fi = 0; fi < n; ++fi)
+			{
+				const HexCell& fc = layout.cells[static_cast<std::size_t>(fi)];
+				if (snap.busyPoolCells.count(fc.id) != 0) continue;
+				if (cellDefineId(snap, fc.id) != defId) continue;
+				if (isOnCooldown(fc.id)) continue;
+
+				const int oldComp = componentSizeWith(snap, layout, fi, defId);
+				for (int ti = 0; ti < n; ++ti)
+				{
+					if (ti == fi) continue;
+					const HexCell& tc = layout.cells[static_cast<std::size_t>(ti)];
+					if (snap.busyPoolCells.count(tc.id) != 0) continue;
+					if (cellDefineId(snap, tc.id) != 0) continue;
+
+					const int newComp = compSizeAfterMove(fi, ti);
+					bool valid = false;
+					double sc = 0.0;
+					if (newComp >= 5)
+					{
+						valid = true;
+						sc = 10000.0 + (newComp == 5 ? 200.0 : 0.0);
+					}
+					else if (allow3Merge && newComp >= 3)
+					{
+						valid = true;
+						sc = 6000.0 + (newComp == 3 ? 80.0 : 0.0);
+					}
+					else if (newComp == 2 && oldComp == 1 && !allow3Merge)
+					{
+						// Productive grouping move (1 -> 2) only when moving strictly improves cohesion
+						valid = true;
+						sc = 1500.0;
+					}
+					if (!valid) continue;
+
+					// Prefer moving smaller/isolated pieces & shorter total walk distance
+					sc -= oldComp * 150.0;
+					sc -= std::hypot(fc.x - snap.px, fc.y + 0.5 - snap.py) * 4.0;
+					sc -= std::hypot(tc.x - fc.x, tc.y - fc.y) * 3.0;
+					if (sc > bestScore)
+					{
+						bestScore = sc;
+						outFromCellId = fc.id;
+						outToCellId = tc.id;
+					}
+				}
+			}
+			return outFromCellId > 0 && outToCellId > 0;
+		}
+
+		// Find best pickable ground box of `defId` inside `room` (minimizing travel + drop distance,
+		// and penalizing boxes sitting inside/near slime puddles).
+		int findBestGroundBox(
+			const Snapshot& snap,
+			const RoomBounds& room,
+			const std::map<int, std::int64_t>& blacklist,
+			std::int64_t nowUs,
+			int defId,
+			double destX,
+			double destY)
+		{
+			int bestId = 0;
+			double bestCost = 1e18;
+			for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+			{
+				const BoxInfo& b = it->second;
+				if (b.defineId != defId || !isGroundPickable(b, room)) continue;
+				const auto bl = blacklist.find(b.id);
+				if (bl != blacklist.end() && bl->second > nowUs) continue;
+				const double dToBox = std::hypot(b.x - snap.px, b.y - snap.py);
+				const double dToDest = std::hypot(b.x - destX, b.y - destY);
+				double cost = dToBox + 0.65 * dToDest;
+				// Slight bonus for reclaiming mouse-carried boxes before they escape
+				if (b.status == BoxStatusMouse) cost -= 1.5;
+				// Penalize picking a box sitting inside a slime puddle
+				for (std::size_t si = 0; si < snap.items.size(); ++si)
+				{
+					const ItemInfo& s = snap.items[si];
+					if (s.defineId != ItemSlime || s.status == 3) continue;
+					const double ds = std::hypot(b.x - s.x, b.y - s.y);
+					if (ds < 1.25) cost += 12.0;
+					else if (ds < 1.75) cost += 5.0;
+				}
+				if (cost < bestCost)
+				{
+					bestCost = cost;
+					bestId = b.id;
+				}
+			}
+			return bestId;
+		}
+
+		PlannedAction planNextAction(
+			const Snapshot& snap,
+			const PoolLayout& layout,
+			const RoomBounds& room,
+			double orderX,
+			double orderY,
+			const std::map<int, std::int64_t>& blacklist,
+			int recentlySubmittedOrderId,
+			std::int64_t recentlySubmittedUntilUs,
+			std::int64_t nowUs,
+			int excludePlaceCellId = 0,
+			int forcedPlaceBoxId = 0,
+			int forcedPlaceCellId = 0,
+			bool forcedMerge3 = false,
+			const std::map<int, std::int64_t>* cellPickCooldown = nullptr)
+		{
+			PlannedAction act;
+			auto isOrderActive = [&](const OrderInfo& o) -> bool
+			{
+				return !(recentlySubmittedOrderId > 0 &&
+					o.id == recentlySubmittedOrderId &&
+					nowUs < recentlySubmittedUntilUs);
+			};
+
+			// 0. Handle held item: on Map 2, carry Key (defineId == 3) to unlock Magic Door!
+			if (snap.holdItem > 0)
+			{
+				if (snap.mapId == 2 && snap.holdItemDefineId == ItemKey && !snap.map2DoorOpen)
+				{
+					act.kind = ActionKind::UnlockDoor;
+					act.targetBoxId = snap.holdItem;
+					act.targetDefineId = ItemKey;
+					act.reason = "携带钥匙开启北侧魔法门";
+					return act;
+				}
+				act.kind = ActionKind::DropItem;
+				act.reason = "丢弃误拾道具";
+				return act;
+			}
+
+			// 1. Currently holding a box
+			if (snap.holdGrid > 0)
+			{
+				int heldDef = 0;
+				const auto hit = snap.boxes.find(snap.holdGrid);
+				if (hit != snap.boxes.end()) heldDef = hit->second.defineId;
+
+				// Matches any active order -> submit immediately (on Map 2 only if magic door is open!)
+				const bool canSubmitNow = (snap.mapId != 2 || snap.map2DoorOpen);
+				if (canSubmitNow)
+				{
+					for (std::size_t i = 0; i < snap.orders.size(); ++i)
+					{
+						if (!isOrderActive(snap.orders[i])) continue;
+						if (snap.orders[i].defineId == heldDef)
+						{
+							act.kind = ActionKind::SubmitOrder;
+							act.targetBoxId = snap.holdGrid;
+							act.targetDefineId = heldDef;
+							act.targetOrderId = snap.orders[i].id;
+							act.reason = "提交手持订单方块 " + std::to_string(heldDef);
+							return act;
+						}
+					}
+				}
+
+				// If this held box came from a pre-verified consolidation move, go straight to its target!
+				if (forcedPlaceBoxId > 0 && snap.holdGrid == forcedPlaceBoxId &&
+					forcedPlaceCellId > 0 &&
+					forcedPlaceCellId != excludePlaceCellId &&
+					snap.busyPoolCells.count(forcedPlaceCellId) == 0 &&
+					cellDefineId(snap, forcedPlaceCellId) == 0)
+				{
+					act.kind = ActionKind::PlaceOnPool;
+					act.targetBoxId = snap.holdGrid;
+					act.targetDefineId = heldDef;
+					act.targetCellId = forcedPlaceCellId;
+					act.reason = "归并放置 " + std::to_string(heldDef) +
+						" -> 格位 #" + std::to_string(forcedPlaceCellId);
+					return act;
+				}
+
+				// Otherwise place into optimal hex pool cell (never back onto excludePlaceCellId!)
+				const int cellId = chooseBestPoolCell(
+					snap, layout, room, orderX, orderY, heldDef, snap.px, snap.py,
+					excludePlaceCellId, forcedMerge3);
+				if (cellId > 0)
+				{
+					act.kind = ActionKind::PlaceOnPool;
+					act.targetBoxId = snap.holdGrid;
+					act.targetDefineId = heldDef;
+					act.targetCellId = cellId;
+					act.reason = "将 " + std::to_string(heldDef) +
+						" 放入合成池格位 #" + std::to_string(cellId);
+					return act;
+				}
+				// Pool completely full: wait or drop outside
+				act.kind = ActionKind::DropItem;
+				act.reason = "合成池已满，先放下手中方块";
+				return act;
+			}
+
+			// 1b. Map 2 priority: when magic door is locked and a Key (defineId == 3) is on the floor,
+			//     grab it first so we can walk directly through the north door to the Submit Throne!
+			if (snap.mapId == 2 && !snap.map2DoorOpen)
+			{
+				int bestKeyId = 0;
+				double bestKeyDist = 1e18;
+				for (std::size_t i = 0; i < snap.items.size(); ++i)
+				{
+					const ItemInfo& it = snap.items[i];
+					if (it.defineId != ItemKey || (it.status != 0 && it.status != 2)) continue;
+					if (!room.contains(it.x, it.y)) continue;
+					const auto bl = blacklist.find(100000 + it.id);
+					if (bl != blacklist.end() && bl->second > nowUs) continue;
+					const double d = std::hypot(it.x - snap.px, it.y - snap.py);
+					if (d < bestKeyDist) { bestKeyDist = d; bestKeyId = it.id; }
+				}
+				if (bestKeyId > 0)
+				{
+					act.kind = ActionKind::PickKey;
+					act.targetBoxId = bestKeyId;
+					act.targetDefineId = ItemKey;
+					act.reason = "团结2：拾取钥匙解锁魔法门";
+					return act;
+				}
+			}
+
+			// 2. Hands empty -> Check if ANY active order is ALREADY satisfied on pool or inner ground
+			//    (on Map 2 skip immediate submit pickups while the magic door is locked)
+			if (snap.mapId != 2 || snap.map2DoorOpen)
+			{
+				double bestScore = -1e18;
+				PlannedAction readyAct;
+				for (std::size_t i = 0; i < snap.orders.size(); ++i)
+				{
+					const OrderInfo& ord = snap.orders[i];
+					if (!isOrderActive(ord)) continue;
+					const int basePts = orderBaseScore(boxTier(ord.defineId));
+					// Check pool first (skip cells currently playing merge animation!)
+					for (std::size_t ci = 0; ci < layout.cells.size(); ++ci)
+					{
+						const HexCell& c = layout.cells[ci];
+						if (snap.busyPoolCells.count(c.id) != 0) continue;
+						if (cellDefineId(snap, c.id) != ord.defineId) continue;
+						const double d = std::hypot(c.x - snap.px, c.y + 0.5 - snap.py) +
+							std::hypot(c.x - orderX, c.y - orderY);
+						const double sc = basePts * 10.0 - d * 8.0;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							readyAct.kind = ActionKind::PickFromPool;
+							readyAct.targetBoxId = cellBoxId(snap, c.id);
+							readyAct.targetDefineId = ord.defineId;
+							readyAct.targetCellId = c.id;
+							readyAct.targetOrderId = ord.id;
+							readyAct.reason = "从合成池取现成订单 " + std::to_string(ord.defineId);
+						}
+					}
+					// Check inner ground
+					const int gid = findBestGroundBox(
+						snap, room, blacklist, nowUs, ord.defineId, orderX, orderY);
+					if (gid > 0)
+					{
+						const BoxInfo& b = snap.boxes.at(gid);
+						const double d = std::hypot(b.x - snap.px, b.y - snap.py) +
+							std::hypot(b.x - orderX, b.y - orderY);
+						const double sc = basePts * 10.0 - d * 8.0;
+						if (sc > bestScore)
+						{
+							bestScore = sc;
+							readyAct.kind = ActionKind::PickGroundBox;
+							readyAct.targetBoxId = gid;
+							readyAct.targetDefineId = ord.defineId;
+							readyAct.targetOrderId = ord.id;
+							readyAct.reason = "直接拾取地面现成订单 " + std::to_string(ord.defineId);
+						}
+					}
+				}
+				if (readyAct.kind != ActionKind::Wait) return readyAct;
+			}
+
+			// 3. Tutorial rule ("挑三级最多的开始提前合四级") + crowded pool safeguard:
+			//    (a) Proactively 5-merge any family with >= 5 ready Tier-3s into 2x Tier-4 (1200 pts banked!).
+			//    (b) When pool is crowded (<= 7 empty), prefer 5-merge first, falling back to 3-merge.
+			{
+				std::map<int, int> poolCounts;
+				for (std::size_t i = 0; i < layout.cells.size(); ++i)
+				{
+					if (snap.busyPoolCells.count(layout.cells[i].id) != 0) continue;
+					const int d = cellDefineId(snap, layout.cells[i].id);
+					if (d > 0 && boxTier(d) < 4) ++poolCounts[d];
+				}
+				const int emptyCells = countEmptyCells(snap, layout);
+				(void)emptyCells;
+
+				// (a) Proactive Tier-4 pre-build from >= 5 ready Tier-3s (or >= 3 if pool getting tight)
+				if (snap.remainingTimer > 40.0)
+				{
+					int bestT3Def = 0;
+					int bestT3Cnt = 0;
+					int bestFrom = 0, bestTo = 0;
+					for (auto it = poolCounts.begin(); it != poolCounts.end(); ++it)
+					{
+						if (boxTier(it->first) != 3) continue;
+						const bool allow3 = (it->second >= 3 && emptyCells <= 14);
+						if (it->second >= 5 || allow3)
+						{
+							int fromCid = 0, toCid = 0;
+							if (!findBestConsolidationMove(
+									snap, layout, it->first, allow3, cellPickCooldown, nowUs,
+									fromCid, toCid))
+							{
+								continue;
+							}
+							if (it->second > bestT3Cnt)
+							{
+								bestT3Cnt = it->second;
+								bestT3Def = it->first;
+								bestFrom = fromCid;
+								bestTo = toCid;
+							}
+						}
+					}
+					if (bestT3Def > 0 && bestFrom > 0 && bestTo > 0)
+					{
+						act.kind = ActionKind::PickFromPool;
+						act.targetCellId = bestFrom;
+						act.targetToCellId = bestTo;
+						act.targetAllow3Merge = (bestT3Cnt >= 3 && bestT3Cnt < 5 && emptyCells <= 14);
+						act.targetBoxId = cellBoxId(snap, bestFrom);
+						act.targetDefineId = bestT3Def;
+						act.reason = "提前合成四级：归并三级 " + std::to_string(bestT3Def) +
+							" (#" + std::to_string(bestFrom) + " -> #" + std::to_string(bestTo) + ")";
+						return act;
+					}
+				}
+
+				// (b) Pool crowded safeguard (only execute verified productive moves!)
+				if (emptyCells <= 7)
+				{
+					for (int minCnt = 5; minCnt >= 3; minCnt -= 2)
+					{
+						if (minCnt == 3 && emptyCells > 5) break;
+						for (auto it = poolCounts.begin(); it != poolCounts.end(); ++it)
+						{
+							if (it->second >= minCnt)
+							{
+								int fromCid = 0, toCid = 0;
+								if (findBestConsolidationMove(
+										snap, layout, it->first, (minCnt == 3),
+										cellPickCooldown, nowUs, fromCid, toCid))
+								{
+									act.kind = ActionKind::PickFromPool;
+									act.targetCellId = fromCid;
+									act.targetToCellId = toCid;
+									act.targetAllow3Merge = (minCnt == 3);
+									act.targetBoxId = cellBoxId(snap, fromCid);
+									act.targetDefineId = it->first;
+									act.reason = "合成池较满，合并整理 " + std::to_string(it->first) +
+										" (#" + std::to_string(fromCid) + " -> #" + std::to_string(toCid) + ")";
+									return act;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			// 4. Rank active orders and work on the highest-priority feasible order
+			struct RankedOrder
+			{
+				OrderInfo ord;
+				int pickups = 999;
+				double priority = -1e18;
+				bool hasStock = false;
+			};
+			std::vector<RankedOrder> ranked;
+			for (std::size_t i = 0; i < snap.orders.size(); ++i)
+			{
+				const OrderInfo& ord = snap.orders[i];
+				if (!isOrderActive(ord)) continue;
+				bool hasStock = false;
+				const int pickups = estimateOrderPickups(
+					snap, layout, room, blacklist, nowUs, ord.defineId, hasStock);
+				const int pts = orderBaseScore(boxTier(ord.defineId));
+				double pri = static_cast<double>(pts) / static_cast<double>(std::max(1, pickups));
+				if (pickups <= 3) pri += 60.0;
+				else if (pickups <= 5) pri += 25.0;
+				if (!hasStock) pri -= 500.0;
+				// If match is nearly over, prioritize orders we can still finish in time
+				if (snap.remainingTimer > 1.0 && snap.remainingTimer < pickups * 2.2)
+				{
+					pri -= 300.0;
+				}
+				RankedOrder ro;
+				ro.ord = ord;
+				ro.pickups = pickups;
+				ro.priority = pri;
+				ro.hasStock = hasStock;
+				ranked.push_back(ro);
+			}
+			std::sort(
+				ranked.begin(), ranked.end(),
+				[](const RankedOrder& a, const RankedOrder& b)
+				{
+					return a.priority > b.priority;
+				});
+
+			for (std::size_t ri = 0; ri < ranked.size(); ++ri)
+			{
+				if (!ranked[ri].hasStock) continue;
+				const OrderInfo& ord = ranked[ri].ord;
+				const int fam = boxFamily(ord.defineId);
+				const int targetTier = boxTier(ord.defineId);
+
+				// Walk top-down to find the highest tier needing work
+				int need[5] = {0, 0, 0, 0, 0};
+				need[targetTier] = 1;
+				for (int t = targetTier; t >= 1; --t)
+				{
+					const int curDef = makeDefineId(fam, t);
+					int poolCnt = 0;
+					int readyPoolCnt = 0;
+					for (std::size_t ci = 0; ci < layout.cells.size(); ++ci)
+					{
+						const int cid = layout.cells[ci].id;
+						if (cellDefineId(snap, cid) == curDef)
+						{
+							++poolCnt;
+							if (snap.busyPoolCells.count(cid) == 0) ++readyPoolCnt;
+						}
+					}
+
+					if (t < targetTier)
+					{
+						const bool aim5 = shouldAimFiveMerge(snap, layout, room, curDef);
+						const int mergeThresh = aim5 ? 5 : 3;
+						const int targetPoolCount = aim5 ? std::max(need[t], 5) : need[t];
+
+						// (a) Consolidate disconnected pieces already in pool ONLY if a verified productive move exists
+						if (readyPoolCnt >= mergeThresh)
+						{
+							int fromCid = 0, toCid = 0;
+							if (findBestConsolidationMove(
+									snap, layout, curDef, !aim5, cellPickCooldown, nowUs,
+									fromCid, toCid))
+							{
+								act.kind = ActionKind::PickFromPool;
+								act.targetCellId = fromCid;
+								act.targetToCellId = toCid;
+								act.targetAllow3Merge = !aim5;
+								act.targetBoxId = cellBoxId(snap, fromCid);
+								act.targetDefineId = curDef;
+								act.targetOrderId = ord.id;
+								act.reason = "订单 " + std::to_string(ord.defineId) +
+									"：池内归并 " + std::to_string(curDef) +
+									" (#" + std::to_string(fromCid) + " -> #" + std::to_string(toCid) + ")";
+								return act;
+							}
+						}
+
+						// (b) Pick ground box of tier t inside main room (fetching up to 5 when 5-merging!)
+						if (targetPoolCount > poolCnt)
+						{
+							const int destCell = chooseBestPoolCell(
+								snap, layout, room, orderX, orderY, curDef, snap.px, snap.py);
+							double destX = layout.centerX, destY = layout.centerY;
+							const auto dit = layout.idToIndex.find(destCell);
+							if (dit != layout.idToIndex.end())
+							{
+								destX = layout.cells[static_cast<std::size_t>(dit->second)].x;
+								destY = layout.cells[static_cast<std::size_t>(dit->second)].y + 0.5;
+							}
+							const int gid = findBestGroundBox(
+								snap, room, blacklist, nowUs, curDef, destX, destY);
+							if (gid > 0)
+							{
+								act.kind = ActionKind::PickGroundBox;
+								act.targetBoxId = gid;
+								act.targetDefineId = curDef;
+								act.targetOrderId = ord.id;
+								act.reason = "订单 " + std::to_string(ord.defineId) +
+									"：拾取 " + std::to_string(curDef);
+								return act;
+							}
+						}
+					}
+
+					const int deficit = std::max(0, need[t] - poolCnt);
+					if (deficit > 0 && t > 1)
+					{
+						const int subNeed = (deficit == 1) ? 3 :
+							(deficit == 2) ? 5 : (deficit * 5 + 1) / 2;
+						need[t - 1] += subNeed;
+					}
+				}
+			}
+
+			// 5. Tutorial-inspired reserve building & high-tier ground salvage:
+			//    - Always snatch any inner Tier-3 box immediately (saves 6-9 Tier-1 pickups!).
+			//    - Stage 1 (remain >= 270s): "准备五种材料的三级各两个" — prioritize families with < 2 Tier-3s.
+			//    - Stage 2 (remain < 270s): grab Tier-2s first, then Tier-1s from families closest to 5-merge
+			//      or already holding Tier-3s (pushing toward pre-built Tier-4s = 600 pts each!).
+			if (countEmptyCells(snap, layout) >= 6)
+			{
+				int famPoolCnt[6][5] = {};
+				for (std::size_t ci = 0; ci < layout.cells.size(); ++ci)
+				{
+					const int d = cellDefineId(snap, layout.cells[ci].id);
+					if (d <= 0) continue;
+					const int f = boxFamily(d), t = boxTier(d);
+					if (f >= 1 && f <= 5 && t >= 1 && t <= 4) ++famPoolCnt[f][t];
+				}
+
+				// (a) Snatch any Tier-3 box on inner ground immediately
+				int bestT3 = 0;
+				double bestT3Score = -1e18;
+				for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+				{
+					const BoxInfo& b = it->second;
+					if (boxTier(b.defineId) != 3 || !isGroundPickable(b, room)) continue;
+					const auto bl = blacklist.find(b.id);
+					if (bl != blacklist.end() && bl->second > nowUs) continue;
+					const int f = boxFamily(b.defineId);
+					const double d = std::hypot(b.x - snap.px, b.y - snap.py);
+					const double sc = ((f >= 1 && f <= 5) ? famPoolCnt[f][3] * 60.0 : 0.0) - d * 5.0;
+					if (sc > bestT3Score) { bestT3Score = sc; bestT3 = b.id; }
+				}
+				if (bestT3 > 0)
+				{
+					act.kind = ActionKind::PickGroundBox;
+					act.targetBoxId = bestT3;
+					act.targetDefineId = snap.boxes.at(bestT3).defineId;
+					act.reason = "抢收场内三阶方块 " + std::to_string(act.targetDefineId);
+					return act;
+				}
+			}
+
+			if (countEmptyCells(snap, layout) >= 8)
+			{
+				int famPoolCnt[6][5] = {};
+				for (std::size_t ci = 0; ci < layout.cells.size(); ++ci)
+				{
+					const int d = cellDefineId(snap, layout.cells[ci].id);
+					if (d <= 0) continue;
+					const int f = boxFamily(d), t = boxTier(d);
+					if (f >= 1 && f <= 5 && t >= 1 && t <= 4) ++famPoolCnt[f][t];
+				}
+				const bool stage1 = (snap.remainingTimer >= 270.0);
+
+				// (b) Prefer any Tier-2 on inner ground (prioritize families needing Tier-3 or advancing toward Tier-4)
+				int bestT2 = 0;
+				double bestT2Score = -1e18;
+				for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+				{
+					const BoxInfo& b = it->second;
+					if (boxTier(b.defineId) != 2 || !isGroundPickable(b, room)) continue;
+					const auto bl = blacklist.find(b.id);
+					if (bl != blacklist.end() && bl->second > nowUs) continue;
+					const int f = boxFamily(b.defineId);
+					const double d = std::hypot(b.x - snap.px, b.y - snap.py);
+					double sc = -d * 5.0;
+					if (f >= 1 && f <= 5)
+					{
+						sc += famPoolCnt[f][2] * 35.0;
+						if (stage1 && famPoolCnt[f][3] < 2) sc += 50.0;
+						if (!stage1 && famPoolCnt[f][3] >= 2) sc += 45.0;
+					}
+					if (sc > bestT2Score) { bestT2Score = sc; bestT2 = b.id; }
+				}
+				if (bestT2 > 0)
+				{
+					act.kind = ActionKind::PickGroundBox;
+					act.targetBoxId = bestT2;
+					act.targetDefineId = snap.boxes.at(bestT2).defineId;
+					act.reason = "预存场内二阶方块 " + std::to_string(act.targetDefineId);
+					return act;
+				}
+
+				// (c) Pick Tier-1 from family best positioned for 5-merge / Stage-1 Tier-3 reserve / Stage-2 Tier-4 push
+				int bestT1 = 0;
+				double bestT1Score = -1e18;
+				for (int fam = 1; fam <= 5; ++fam)
+				{
+					const int d1 = makeDefineId(fam, 1);
+					const int pCnt = famPoolCnt[fam][1];
+					int gCnt = 0;
+					for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+					{
+						if (it->second.defineId == d1 && isGroundPickable(it->second, room)) ++gCnt;
+					}
+					if (gCnt == 0 || pCnt + gCnt < 3) continue;
+					const int gid = findBestGroundBox(
+						snap, room, blacklist, nowUs, d1, layout.centerX, layout.centerY);
+					if (gid <= 0) continue;
+					const BoxInfo& b = snap.boxes.at(gid);
+					const double d = std::hypot(b.x - snap.px, b.y - snap.py);
+					double sc = pCnt * 38.0 - d * 4.0;
+					// Big bonus when family can hit a 5-merge right now!
+					if (pCnt + gCnt >= 5) sc += 55.0;
+					if (pCnt == 4) sc += 80.0;
+					if (stage1 && famPoolCnt[fam][3] < 2) sc += 45.0;
+					if (!stage1 && famPoolCnt[fam][3] >= 2) sc += 40.0;
+					if (sc > bestT1Score)
+					{
+						bestT1Score = sc;
+						bestT1 = gid;
+					}
+				}
+				if (bestT1 > 0)
+				{
+					act.kind = ActionKind::PickGroundBox;
+					act.targetBoxId = bestT1;
+					act.targetDefineId = snap.boxes.at(bestT1).defineId;
+					act.reason = "预合成一阶方块 " + std::to_string(act.targetDefineId);
+					return act;
+				}
+			}
+
+			act.kind = ActionKind::Wait;
+			act.reason = "等待主房间刷新方块";
+			return act;
+		}
+
+		// Concurrent button tap using dedicated finger key (doesn't release joystick).
+		// MatchHouse policy: jitter ONLY applies to the sprint/dodge button (0-2%).
+		void tapFinger(
+			UInputTouchDevice& device,
+			const std::string& key,
+			const Point& basePt,
+			double baseMs,
+			const ScreenGeometry& geom,
+			double radiusPct = 0.0,
+			double durationPct = 0.0)
+		{
+			const Point pt = jitterPoint(basePt, geom, radiusPct);
+			const double ms = jitterDurationMs(baseMs, durationPct);
+			device.fingerDown(key, pt);
+			sleepUntilUs(monotonicNowUs() + static_cast<std::int64_t>(std::llround(ms * 1000.0)));
+			device.fingerUp(key);
+		}
+
+		struct NavContext
+		{
+			Point joyCenter;
+			double joyRadius = 120.0;
+			Point btnOperate;
+			Point btnDodge;
+			bool joyActive = false;
+			Point joyOrigin;
+			std::int64_t lastDodgeUs = 0;
+
+			void releaseJoy(UInputTouchDevice& device)
+			{
+				if (joyActive)
+				{
+					device.fingerUp("joy");
+					joyActive = false;
+				}
+			}
+
+			void steerJoy(
+				UInputTouchDevice& device,
+				const ScreenGeometry& geom,
+				double wx,
+				double wy,
+				double scale)
+			{
+				const double len = std::hypot(wx, wy);
+				if (len < 1e-6)
+				{
+					releaseJoy(device);
+					return;
+				}
+				// World +X = screen +X, World +Y = screen -Y
+				const double ux = wx / len;
+				const double uy = -wy / len;
+				const double r = std::max(28.0, joyRadius * std::max(0.25, std::min(1.0, scale)));
+				if (!joyActive)
+				{
+					// MatchHouse policy: joystick has no jitter
+					joyOrigin = joyCenter;
+					device.fingerDown("joy", joyOrigin);
+					joyActive = true;
+					::usleep(12000);
+				}
+				const Point target = clampPoint(
+					Point{
+						static_cast<int>(std::llround(joyOrigin.x + ux * r)),
+						static_cast<int>(std::llround(joyOrigin.y + uy * r))
+					},
+					geom.width, geom.height);
+				device.fingerDown("joy", target);
+			}
+		};
+
+		// Segment vs AABB intersection test (slab method)
+		bool segmentIntersectsBox(
+			double x0, double y0, double x1, double y1,
+			double minX, double maxX, double minY, double maxY)
+		{
+			double tmin = 0.0, tmax = 1.0;
+			const double dx = x1 - x0;
+			const double dy = y1 - y0;
+			if (std::fabs(dx) < 1e-9)
+			{
+				if (x0 < minX || x0 > maxX) return false;
+			}
+			else
+			{
+				double t1 = (minX - x0) / dx;
+				double t2 = (maxX - x0) / dx;
+				if (t1 > t2) std::swap(t1, t2);
+				tmin = std::max(tmin, t1);
+				tmax = std::min(tmax, t2);
+				if (tmin > tmax) return false;
+			}
+			if (std::fabs(dy) < 1e-9)
+			{
+				if (y0 < minY || y0 > maxY) return false;
+			}
+			else
+			{
+				double t1 = (minY - y0) / dy;
+				double t2 = (maxY - y0) / dy;
+				if (t1 > t2) std::swap(t1, t2);
+				tmin = std::max(tmin, t1);
+				tmax = std::min(tmax, t2);
+				if (tmin > tmax) return false;
+			}
+			return true;
+		}
+
+		// Compute steering vector with Submit Throne corner-based obstacle routing,
+		// solid-core guard even during submission, slime/campfire avoidance,
+		// and opportunistic on-path skateboard nudge.
+		void computeAvoidanceDir(
+			const Snapshot& snap,
+			double tx,
+			double ty,
+			const ThroneGeom& throne,
+			bool avoidThrone,
+			int& throneDetourSide,
+			double& vxOut,
+			double& vyOut)
+		{
+			double aimX = tx;
+			double aimY = ty;
+
+			// 0. Map 2 walled Submit Throne enclosure (x in [-5.2..+5.2], y in [0.3..+5.9]),
+			//    north Magic Door at (0.0, 6.2), and vertical speed-belt corridors at x = +/-7.5.
+			if (snap.mapId == 2)
+			{
+				const bool pInside = (std::fabs(snap.px) < 4.7 && snap.py > 0.8 && snap.py < 5.95);
+				const bool tInside = (std::fabs(tx) < 4.5 && ty > 1.0 && ty < 5.75);
+				if (pInside && !tInside)
+				{
+					// Exit enclosure NORTH through the Magic Door
+					aimX = 0.0;
+					aimY = 7.4;
+				}
+				else if (!pInside && tInside)
+				{
+					if (snap.py >= 6.1 && std::fabs(snap.px) < 5.2)
+					{
+						// Enter straight south through the Magic Door
+						aimX = 0.0;
+						aimY = 5.4;
+					}
+					else if (snap.py >= 7.2)
+					{
+						// Move horizontally along north corridor y=8.0 to Magic Door
+						aimX = 0.0;
+						aimY = 7.8;
+					}
+					else
+					{
+						// Go north around enclosure via left/right conveyor lane (x = +/-7.5)
+						const double laneX = (snap.px <= 0.0) ? -7.5 : 7.5;
+						if (std::fabs(snap.px - laneX) > 1.8 && snap.py < 1.2)
+						{
+							aimX = laneX;
+							aimY = 0.2;
+						}
+						else
+						{
+							aimX = laneX;
+							aimY = 8.4;
+						}
+					}
+				}
+				else if (!pInside && !tInside &&
+					segmentIntersectsBox(snap.px, snap.py, tx, ty, -5.2, 5.2, 0.3, 6.1))
+				{
+					// Crossing south <-> north past the enclosure via shorter outer lane
+					const double laneL = -7.5, laneR = 7.5;
+					const double costL = std::fabs(snap.px - laneL) + std::fabs(tx - laneL);
+					const double costR = std::fabs(snap.px - laneR) + std::fabs(tx - laneR);
+					const double laneX = (costL <= costR) ? laneL : laneR;
+					aimX = laneX;
+					aimY = (snap.py < ty) ? 8.4 : -0.4;
+				}
+
+				// Dodge the 5 random pegasus teleport pads (Fix_1901) unless literally targeting one
+				static const double kPads[5][2] = {
+					{-3.195, 3.375},
+					{ 3.245, 3.375},
+					{-3.945, 18.956},
+					{14.275, 18.956},
+					{-11.015, 9.844}
+				};
+				for (int pi = 0; pi < 5; ++pi)
+				{
+					const double pxp = kPads[pi][0], pyp = kPads[pi][1];
+					if (std::hypot(tx - pxp, ty - pyp) < 1.0) continue;
+					const double segDx = aimX - snap.px;
+					const double segDy = aimY - snap.py;
+					const double segL2 = segDx * segDx + segDy * segDy;
+					if (segL2 < 1e-6) continue;
+					const double t = std::max(0.0, std::min(1.0,
+						((pxp - snap.px) * segDx + (pyp - snap.py) * segDy) / segL2));
+					const double dClosest = std::hypot(pxp - (snap.px + t * segDx), pyp - (snap.py + t * segDy));
+					const double dPlayer = std::hypot(pxp - snap.px, pyp - snap.py);
+					if (dClosest < 1.15 && dPlayer < 3.0)
+					{
+						const double vx0 = pxp - snap.px, vy0 = pyp - snap.py;
+						const double dl = std::max(1e-3, std::hypot(vx0, vy0));
+						const double nx = -vy0 / dl, ny = vx0 / dl;
+						const double w1x = pxp + nx * 1.50, w1y = pyp + ny * 1.50;
+						const double w2x = pxp - nx * 1.50, w2y = pyp - ny * 1.50;
+						if (std::hypot(aimX - w1x, aimY - w1y) <= std::hypot(aimX - w2x, aimY - w2y))
+						{ aimX = w1x; aimY = w1y; }
+						else
+						{ aimX = w2x; aimY = w2y; }
+						break;
+					}
+				}
+			}
+
+			// 1. Submit Throne obstacle routing (corner-based visibility waypoints so diagonal
+			//    passes never clip the rectangular chair collider!)
+			if (throne.known)
+			{
+				const double coreMinX = throne.cx - throne.solidHalfX;
+				const double coreMaxX = throne.cx + throne.solidHalfX;
+				const double coreMinY = throne.cy - throne.solidHalfY;
+				const double coreMaxY = throne.cy + throne.solidHalfY;
+
+				const double hx = avoidThrone
+					? (throne.solidHalfX + throne.avoidMargin)
+					: (throne.solidHalfX + 0.08);
+				const double hy = avoidThrone
+					? (throne.solidHalfY + throne.avoidMargin)
+					: (throne.solidHalfY + 0.08);
+				const double bMinX = throne.cx - hx;
+				const double bMaxX = throne.cx + hx;
+				const double bMinY = throne.cy - hy;
+				const double bMaxY = throne.cy + hy;
+
+				const bool targetInsideAvoid =
+					(tx >= bMinX && tx <= bMaxX && ty >= bMinY && ty <= bMaxY);
+				const bool hitsAvoid =
+					segmentIntersectsBox(snap.px, snap.py, tx, ty, bMinX, bMaxX, bMinY, bMaxY);
+				const bool hitsCore =
+					segmentIntersectsBox(snap.px, snap.py, tx, ty, coreMinX, coreMaxX, coreMinY, coreMaxY);
+
+				if (hitsCore || (avoidThrone && !targetInsideAvoid && hitsAvoid))
+				{
+					// Route cleanly around the 4 outer corners (padded beyond solid chair!)
+					const double padX = avoidThrone ? (hx + 0.30) : (throne.submitRingX + 0.12);
+					const double padY = avoidThrone ? (hy + 0.28) : (throne.submitRingY + 0.12);
+					const double corners[4][2] = {
+						{throne.cx - padX, throne.cy - padY}, // 0: SW
+						{throne.cx + padX, throne.cy - padY}, // 1: SE
+						{throne.cx - padX, throne.cy + padY}, // 2: NW
+						{throne.cx + padX, throne.cy + padY}  // 3: NE
+					};
+
+					auto clearCore = [&](double ax, double ay, double bx, double by) -> bool
+					{
+						return !segmentIntersectsBox(
+							ax, ay, bx, by, coreMinX, coreMaxX, coreMinY, coreMaxY);
+					};
+
+					double bestCost = 1e18;
+					int bestSide = 0;
+					double bestWx = aimX, bestWy = aimY;
+
+					// 1-corner routes (preferred when direct line from corner to target is clear)
+					for (int i = 0; i < 4; ++i)
+					{
+						const double wx = corners[i][0];
+						const double wy = corners[i][1];
+						if (!clearCore(snap.px, snap.py, wx, wy)) continue;
+						const bool endClear = clearCore(wx, wy, tx, ty);
+						double cost = std::hypot(snap.px - wx, snap.py - wy) +
+							std::hypot(tx - wx, ty - wy) + (endClear ? 0.0 : 4.0);
+						const int side = i + 1;
+						if (throneDetourSide == side) cost -= 1.2;
+						if (cost < bestCost)
+						{
+							bestCost = cost;
+							bestSide = side;
+							bestWx = wx;
+							bestWy = wy;
+						}
+					}
+
+					// 2-corner fallback (e.g. straight from South to North behind the chair)
+					for (int i = 0; i < 4; ++i)
+					{
+						const double w1x = corners[i][0], w1y = corners[i][1];
+						if (!clearCore(snap.px, snap.py, w1x, w1y)) continue;
+						for (int j = 0; j < 4; ++j)
+						{
+							if (i == j) continue;
+							const double w2x = corners[j][0], w2y = corners[j][1];
+							if (!clearCore(w1x, w1y, w2x, w2y)) continue;
+							if (!clearCore(w2x, w2y, tx, ty)) continue;
+							double cost = std::hypot(snap.px - w1x, snap.py - w1y) +
+								std::hypot(w2x - w1x, w2y - w1y) +
+								std::hypot(tx - w2x, ty - w2y) + 0.35;
+							const int side = 10 + i;
+							if (throneDetourSide == side || throneDetourSide == (i + 1)) cost -= 1.2;
+							if (cost < bestCost)
+							{
+								bestCost = cost;
+								bestSide = side;
+								bestWx = w1x;
+								bestWy = w1y;
+							}
+						}
+					}
+
+					if (bestSide != 0)
+					{
+						throneDetourSide = bestSide;
+						aimX = bestWx;
+						aimY = bestWy;
+					}
+				}
+				else
+				{
+					throneDetourSide = 0;
+				}
+			}
+
+			// 2. Circle-segment tangent routing around active slime puddles (defineId == 6)
+			//    so fast runs cleanly arc around puddles instead of grazing through them!
+			{
+				const double slimeClearR = 1.68;
+				const double slimeBypassR = 2.02;
+				double bestSlimeDist = 1e18;
+				double bypassX = aimX, bypassY = aimY;
+				bool foundSlimeBlock = false;
+				for (std::size_t i = 0; i < snap.items.size(); ++i)
+				{
+					const ItemInfo& it = snap.items[i];
+					if (it.defineId != ItemSlime || it.status == 3) continue;
+					// Ignore if our literal target lies inside the slime itself
+					if (std::hypot(tx - it.x, ty - it.y) < 0.70) continue;
+
+					const double segDx = aimX - snap.px;
+					const double segDy = aimY - snap.py;
+					const double segLen2 = segDx * segDx + segDy * segDy;
+					if (segLen2 < 1e-6) continue;
+					double t = ((it.x - snap.px) * segDx + (it.y - snap.py) * segDy) / segLen2;
+					t = std::max(0.0, std::min(1.0, t));
+					const double closestX = snap.px + t * segDx;
+					const double closestY = snap.py + t * segDy;
+					const double dClosest = std::hypot(it.x - closestX, it.y - closestY);
+					const double dPlayer = std::hypot(it.x - snap.px, it.y - snap.py);
+					if (dClosest >= slimeClearR || dPlayer > 3.6) continue;
+
+					if (dPlayer < bestSlimeDist)
+					{
+						bestSlimeDist = dPlayer;
+						const double vx0 = it.x - snap.px;
+						const double vy0 = it.y - snap.py;
+						const double dl = std::max(1e-3, std::hypot(vx0, vy0));
+						const double nx = -vy0 / dl;
+						const double ny = vx0 / dl;
+						// Pick shorter left/right tangent waypoint around the slime
+						const double wx1 = it.x + nx * slimeBypassR;
+						const double wy1 = it.y + ny * slimeBypassR;
+						const double wx2 = it.x - nx * slimeBypassR;
+						const double wy2 = it.y - ny * slimeBypassR;
+						const bool hit1 = throne.known && segmentIntersectsBox(
+							snap.px, snap.py, wx1, wy1,
+							throne.cx - throne.solidHalfX, throne.cx + throne.solidHalfX,
+							throne.cy - throne.solidHalfY, throne.cy + throne.solidHalfY);
+						const bool hit2 = throne.known && segmentIntersectsBox(
+							snap.px, snap.py, wx2, wy2,
+							throne.cx - throne.solidHalfX, throne.cx + throne.solidHalfX,
+							throne.cy - throne.solidHalfY, throne.cy + throne.solidHalfY);
+						const double c1 = std::hypot(aimX - wx1, aimY - wy1) + (hit1 ? 10.0 : 0.0);
+						const double c2 = std::hypot(aimX - wx2, aimY - wy2) + (hit2 ? 10.0 : 0.0);
+						if (c1 <= c2) { bypassX = wx1; bypassY = wy1; }
+						else { bypassX = wx2; bypassY = wy2; }
+						foundSlimeBlock = true;
+					}
+				}
+				if (foundSlimeBlock)
+				{
+					aimX = bypassX;
+					aimY = bypassY;
+				}
+			}
+
+			const double dx = aimX - snap.px;
+			const double dy = aimY - snap.py;
+			const double dist = std::hypot(dx, dy);
+			if (dist < 1e-6) { vxOut = 0.0; vyOut = 0.0; return; }
+			const double baseUx = dx / dist;
+			const double baseUy = dy / dist;
+			const double perpX = -baseUy;
+			const double perpY = baseUx;
+			double ux = baseUx;
+			double uy = baseUy;
+
+			// 3. Repel away from nearby solid throne edge if brushing past it
+			if (avoidThrone && throne.known)
+			{
+				const double rdx = snap.px - throne.cx;
+				const double rdy = snap.py - throne.cy;
+				const double ex = std::fabs(rdx) - throne.solidHalfX;
+				const double ey = std::fabs(rdy) - throne.solidHalfY;
+				if (ex < 0.38 && ey < 0.38)
+				{
+					// Push gently outward along the closest face normal
+					if (ex > ey) ux += (rdx >= 0.0 ? 1.0 : -1.0) * 0.95;
+					else uy += (rdy >= 0.0 ? 1.0 : -1.0) * 0.95;
+				}
+			}
+
+			// 4. Strong radial push-out if already inside/adjacent to a slime puddle (even if dist <= 1.0!)
+			for (std::size_t i = 0; i < snap.items.size(); ++i)
+			{
+				const ItemInfo& it = snap.items[i];
+				if (it.defineId != ItemSlime || it.status == 3) continue;
+				if (std::hypot(tx - it.x, ty - it.y) < 0.70) continue;
+				const double rdx = snap.px - it.x;
+				const double rdy = snap.py - it.y;
+				const double sd = std::hypot(rdx, rdy);
+				if (sd > 1e-3 && sd < 1.90)
+				{
+					const double w = (1.90 - sd) / 1.90 * 2.2;
+					ux += (rdx / sd) * w;
+					uy += (rdy / sd) * w;
+				}
+			}
+
+			// 5. Map 1 campfire avoidance & opportunistic skateboard nudge (defineId == 5)
+			if (dist > 1.0)
+			{
+				// Map 1 campfire collider near (2.9, 12.1)
+				if (snap.mapId == 1)
+				{
+					const double fx = 2.9 - snap.px;
+					const double fy = 12.1 - snap.py;
+					const double fd = std::hypot(fx, fy);
+					if (fd > 0.1 && fd < 2.2)
+					{
+						const double along = fx * baseUx + fy * baseUy;
+						const double perp = fx * perpX + fy * perpY;
+						if (along > 0.0 && along < dist && std::fabs(perp) < 1.35)
+						{
+							const double side = (perp >= 0.0) ? -1.0 : 1.0;
+							const double w = (1.35 - std::fabs(perp)) / 1.35 * 1.25;
+							ux += perpX * side * w;
+							uy += perpY * side * w;
+						}
+					}
+				}
+
+				for (std::size_t i = 0; i < snap.items.size(); ++i)
+				{
+					const ItemInfo& it = snap.items[i];
+					if (it.defineId != ItemSkateboard || (it.status != 0 && it.status != 2)) continue;
+					const double sx = it.x - snap.px;
+					const double sy = it.y - snap.py;
+					const double sd = std::hypot(sx, sy);
+					if (sd < 0.1 || sd > 2.8) continue;
+					const double along = sx * baseUx + sy * baseUy;
+					if (along <= 0.0 || along > dist) continue;
+					const double perp = sx * perpX + sy * perpY;
+					if (dist > 2.5 && std::fabs(perp) < 2.2)
+					{
+						const double side = (perp >= 0.0) ? 1.0 : -1.0;
+						ux += perpX * side * 0.70;
+						uy += perpY * side * 0.70;
+					}
+				}
+			}
+
+			const double nlen = std::hypot(ux, uy);
+			if (nlen > 1e-6) { vxOut = ux / nlen; vyOut = uy / nlen; }
+			else { vxOut = baseUx; vyOut = baseUy; }
+		}
+
+		// Navigate with ~62Hz closed-loop joystick until `arrivedFn(snap)` is true.
+		template <typename TargetFn, typename ArrivedFn, typename ValidFn>
+		bool navigateUntil(
+			LuaMemory& mem,
+			std::uint64_t viewMgrInstance,
+			const CachedHandles& handles,
+			const std::map<std::string, LuaStringAddress>& strs,
+			const PoolLayout* layout,
+			const ScreenGeometry& geom,
+			const Options& options,
+			UInputTouchDevice& device,
+			NavContext& nav,
+			ThroneGeom& throne,
+			bool avoidThrone,
+			bool keepJoyOnArrive,
+			bool fullSpeedApproach,
+			TargetFn targetFn,
+			ArrivedFn arrivedFn,
+			ValidFn validFn,
+			int timeoutMs,
+			Snapshot& finalSnap)
+		{
+			const std::int64_t startUs = monotonicNowUs();
+			const std::int64_t timeoutUs = static_cast<std::int64_t>(timeoutMs) * 1000LL;
+
+			double stuckRefX = finalSnap.px;
+			double stuckRefY = finalSnap.py;
+			std::int64_t stuckRefUs = startUs;
+			int sidestepCount = 0;
+			int sidestepSign = 1;
+			std::int64_t sidestepUntilUs = 0;
+			int throneDetourSide = 0;
+
+			while (gStopRequested == 0)
+			{
+				finalSnap = readSnapshot(mem, viewMgrInstance, handles, strs, layout);
+				const std::int64_t nowUs = monotonicNowUs();
+
+				if (!finalSnap.viewActive || finalSnap.isEnded)
+				{
+					nav.releaseJoy(device);
+					return false;
+				}
+				if (finalSnap.trigger.hasOrder)
+				{
+					throne.observeTrigger(finalSnap.px, finalSnap.py);
+				}
+
+				if (arrivedFn(finalSnap))
+				{
+					if (!keepJoyOnArrive)
+					{
+						nav.releaseJoy(device);
+					}
+					return true;
+				}
+				if (!validFn(finalSnap))
+				{
+					if (!keepJoyOnArrive) nav.releaseJoy(device);
+					return false;
+				}
+				if (nowUs - startUs > timeoutUs)
+				{
+					nav.releaseJoy(device);
+					return false;
+				}
+
+				// If carried by eagle or stunned, wait without counting as stuck
+				if (finalSnap.inEagle != 0 || finalSnap.strikeOff)
+				{
+					nav.releaseJoy(device);
+					stuckRefUs = nowUs;
+					stuckRefX = finalSnap.px;
+					stuckRefY = finalSnap.py;
+					::usleep(40000);
+					continue;
+				}
+
+				double tx = finalSnap.px, ty = finalSnap.py;
+				if (!targetFn(finalSnap, tx, ty))
+				{
+					if (!keepJoyOnArrive) nav.releaseJoy(device);
+					return false;
+				}
+
+				const double dist = std::hypot(tx - finalSnap.px, ty - finalSnap.py);
+				double vx = 0.0, vy = 0.0;
+				computeAvoidanceDir(
+					finalSnap, tx, ty, throne, avoidThrone, throneDetourSide, vx, vy);
+
+				// Concurrent sprint button on medium/long straight runs (NOT near throne or slime!)
+				const double throneDist = throne.known
+					? std::hypot(finalSnap.px - throne.cx, finalSnap.py - throne.cy)
+					: 999.0;
+				bool slimeAhead = false;
+				for (std::size_t si = 0; si < finalSnap.items.size(); ++si)
+				{
+					const ItemInfo& it = finalSnap.items[si];
+					if (it.defineId != ItemSlime || it.status == 3) continue;
+					const double sx = it.x - finalSnap.px;
+					const double sy = it.y - finalSnap.py;
+					const double along = sx * vx + sy * vy;
+					const double perp = std::fabs(sx * (-vy) + sy * vx);
+					if (along > -0.2 && along < 3.6 && perp < 1.95)
+					{
+						slimeAhead = true;
+						break;
+					}
+				}
+				if (dist > 2.8 && throneDetourSide == 0 && throneDist > 2.6 && !slimeAhead &&
+					finalSnap.dodgeLeftTime <= 0.05 && nowUs - nav.lastDodgeUs > 3200000LL)
+				{
+					// MatchHouse policy: jitter ONLY applies to the sprint/dodge button (0-2%)
+					const double dodgePct = options.enableJitter ? 2.0 : 0.0;
+					tapFinger(device, "s_dodge", nav.btnDodge, DodgeTapMs, geom, dodgePct, dodgePct);
+					nav.lastDodgeUs = monotonicNowUs();
+				}
+
+				// Faster stuck detection (500ms window with < 0.25 movement)
+				if (nowUs >= sidestepUntilUs && nowUs - stuckRefUs > 500000LL)
+				{
+					const double moved = std::hypot(
+						finalSnap.px - stuckRefX, finalSnap.py - stuckRefY);
+					stuckRefX = finalSnap.px;
+					stuckRefY = finalSnap.py;
+					stuckRefUs = nowUs;
+					if (moved < 0.25 && dist > 0.55)
+					{
+						++sidestepCount;
+						if (sidestepCount > 3)
+						{
+							nav.releaseJoy(device);
+							return false;
+						}
+						if (throne.known && throneDist < 3.2)
+						{
+							// Choose sidestep direction that pushes AWAY from the throne center
+							const double pxv = -vy, pyv = vx;
+							const double awayX = finalSnap.px - throne.cx;
+							const double awayY = finalSnap.py - throne.cy;
+							sidestepSign = ((pxv * awayX + pyv * awayY) >= 0.0) ? 1 : -1;
+						}
+						else
+						{
+							sidestepSign = -sidestepSign;
+						}
+						sidestepUntilUs = nowUs + 320000LL;
+						debug() << "检测到疑似卡墙 (pos=" << std::fixed << std::setprecision(2)
+							<< finalSnap.px << ',' << finalSnap.py
+							<< ", moved=" << moved << ", speed=" << finalSnap.speed
+							<< ", detour=" << throneDetourSide
+							<< ", throneDist=" << throneDist
+							<< ")，侧向绕行 #" << sidestepCount << '\n';
+					}
+				}
+
+				if (nowUs < sidestepUntilUs)
+				{
+					const double pxv = -vy * static_cast<double>(sidestepSign);
+					const double pyv = vx * static_cast<double>(sidestepSign);
+					vx = 0.20 * vx + 0.98 * pxv;
+					vy = 0.20 * vy + 0.98 * pyv;
+				}
+
+				double scale = 1.0;
+				if (!fullSpeedApproach)
+				{
+					if (dist < 0.30) scale = 0.45;
+					else if (dist < 0.85) scale = 0.58 + 0.42 * (dist - 0.30) / 0.55;
+				}
+
+				nav.steerJoy(device, geom, vx, vy, scale);
+				::usleep(PollUs);
+			}
+
+			nav.releaseJoy(device);
+			return false;
+		}
+
+		void runInGame(
+			LuaMemory& mem,
+			const ScreenGeometry& geom,
+			const Options& options,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs,
+			UInputTouchDevice* existingDevice)
+		{
+			CachedHandles handles;
+			if (!resolveHandles(mem, viewMgrInstance, strs, handles))
+			{
+				throw std::runtime_error("未能定位火柴妙妙屋核心 Lua 组件");
+			}
+
+			if (handles.mapId != 1 && handles.mapId != 2)
+			{
+				std::ostringstream msg;
+				msg << "火柴妙妙屋当前地图 mapId=" << handles.mapId
+					<< "，仅支持合作地图 团结1(1) 与 团结2(2)";
+				throw std::runtime_error(msg.str());
+			}
+
+			PoolLayout layout;
+			if (!loadPoolLayout(mem, handles, strs, layout))
+			{
+				throw std::runtime_error("未能读取火柴妙妙屋六边形合成池格位表");
+			}
+
+			const Snapshot initSnap = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+			RoomBounds room;
+			ThroneGeom throne;
+			if (handles.mapId == 1)
+			{
+				// 团结1 main room inside walls + empirically measured Submit Throne bounds
+				// solid collider: x in [-1.20..+1.20], y in [9.48..11.22]
+				// submit trigger: x in [-2.00..+2.00], y in [8.82..12.14]
+				room = RoomBounds{-10.7, 10.7, -3.2, 13.3};
+				throne.cx = 0.0;
+				throne.cy = 10.35;
+				throne.solidHalfX = 1.38;
+				throne.solidHalfY = 1.02;
+				throne.avoidMargin = 0.80;
+				throne.submitRingX = 1.72;
+				throne.submitRingY = 1.34;
+				throne.known = true;
+				throne.fixedMap1 = true;
+			}
+			else
+			{
+				// 团结2 measured pool bounds: x in [-12.43..12.77], y in [-8.70..-1.10] (63 cells)
+				// Measured ground boxes span: x in [-14.96..14.91], y in [0.56..20.96]
+				// Submit Throne (Fix_2103.orderBuilds[1]) centered between inner pegasi (-3.20,3.38) & (3.24,3.38)
+				room.minX = std::min(-15.5, layout.minX - 3.0);
+				room.maxX = std::max(15.5, layout.maxX + 3.0);
+				room.minY = std::min(layout.minY, initSnap.py) - 3.0;
+				room.maxY = std::max(21.5, layout.maxY + 22.0);
+				throne.cx = 0.02;
+				throne.cy = 3.38;
+				throne.solidHalfX = 1.35;
+				throne.solidHalfY = 0.95;
+				throne.avoidMargin = 0.65;
+				throne.submitRingX = 1.65;
+				throne.submitRingY = 1.25;
+				throne.known = true;
+				throne.fixedMap1 = true; // keep exact measured throne coordinates fixed
+			}
+
+			int innerGroundCount = 0;
+			for (auto it = initSnap.boxes.begin(); it != initSnap.boxes.end(); ++it)
+			{
+				if (isGroundPickable(it->second, room)) ++innerGroundCount;
+			}
+
+			std::cout
+				<< "[场景: 火柴妙妙屋 - " << (handles.mapId == 1 ? "团结1" : "团结2") << "]\n"
+				<< "当前状态: score=" << std::fixed << std::setprecision(0) << initSnap.score
+				<< ", remain=" << std::setprecision(1) << initSnap.remainingTimer << "s"
+				<< ", pos=(" << std::setprecision(2) << initSnap.px << ',' << initSnap.py << ")"
+				<< ", poolCells=" << layout.cells.size()
+				<< " (empty=" << countEmptyCells(initSnap, layout) << ")"
+				<< ", innerBoxes=" << innerGroundCount
+				<< ", orders=[";
+			for (std::size_t i = 0; i < initSnap.orders.size(); ++i)
+			{
+				if (i != 0) std::cout << ", ";
+				std::cout << initSnap.orders[i].defineId;
+			}
+			std::cout << "]\n";
+
+			std::map<int, std::int64_t> blacklist;
+			if (options.dryRun)
+			{
+				const PlannedAction plan = planNextAction(
+					initSnap, layout, room, throne.cx, throne.cy, blacklist, 0, 0, monotonicNowUs());
+				std::cout << "dry-run 推荐下一步: " << plan.reason
+					<< " (boxId=" << plan.targetBoxId
+					<< ", cellId=" << plan.targetCellId << ")；未注入任何触摸\n";
+				return;
+			}
+
+			struct OwnedDeviceGuard
+			{
+				UInputTouchDevice* owned = nullptr;
+				~OwnedDeviceGuard() { delete owned; }
+			} ownedGuard;
+
+			UInputTouchDevice* devicePtr = existingDevice;
+			if (devicePtr == nullptr)
+			{
+				if (::geteuid() != 0)
+				{
+					warning() << "当前 euid 不是 0，打开 uinput 很可能失败\n";
+				}
+				ownedGuard.owned = new UInputTouchDevice(geom);
+				devicePtr = ownedGuard.owned;
+			}
+			UInputTouchDevice& device = *devicePtr;
+			std::cout << "uinput: " << device.path()
+				<< "；开始自动火柴妙妙屋（按 Ctrl+C 停止）\n";
+
+			NavContext nav;
+			nav.joyCenter = Point{
+				percentageToPixel(JoyCenterPercent.x, geom.width, "mh.joy.x"),
+				percentageToPixel(JoyCenterPercent.y, geom.height, "mh.joy.y")
+			};
+			nav.joyRadius = std::max(
+				50.0,
+				std::min(220.0, static_cast<double>(std::min(geom.width, geom.height)) *
+					JoyRadiusShortPct / 100.0));
+			nav.btnOperate = Point{
+				percentageToPixel(BtnOperatePercent.x, geom.width, "mh.op.x"),
+				percentageToPixel(BtnOperatePercent.y, geom.height, "mh.op.y")
+			};
+			nav.btnDodge = Point{
+				percentageToPixel(BtnDodgePercent.x, geom.width, "mh.dodge.x"),
+				percentageToPixel(BtnDodgePercent.y, geom.height, "mh.dodge.y")
+			};
+
+			const std::int64_t waitTimeoutUs = static_cast<std::int64_t>(WaitViewTimeoutMs) * 1000LL;
+			std::int64_t lastActiveUs = monotonicNowUs();
+			int ordersSubmitted = 0;
+			int actionsDone = 0;
+			int recentlySubmittedOrderId = 0;
+			std::int64_t recentlySubmittedUntilUs = 0;
+			// Tracks pool cells currently playing merge animation (cellId -> {startUs, untilUs})
+			std::map<int, std::pair<std::int64_t, std::int64_t>> mergingCells;
+			// Anti-loop guards: never drop a lifted box back onto its source cell, and lock in
+			// pre-verified consolidation destination cells!
+			int lastPickedFromCellId = 0;
+			int lastPickedBoxId = 0;
+			int forcedPlaceBoxId = 0;
+			int forcedPlaceCellId = 0;
+			bool forcedMerge3 = false;
+			std::map<int, std::int64_t> cellPickCooldown;
+			std::int64_t lastWaitLogUs = 0;
+
+			auto markCellMerging = [&](int cellId, std::int64_t durationMs)
+			{
+				const std::int64_t t = monotonicNowUs();
+				mergingCells[cellId] = std::make_pair(t, t + durationMs * 1000LL);
+			};
+
+			auto syncMergingCells = [&](Snapshot& s, std::int64_t nowUs)
+			{
+				for (auto it = mergingCells.begin(); it != mergingCells.end();)
+				{
+					const int cid = it->first;
+					const bool elapsed = (nowUs - it->second.first) >= 350000LL;
+					const bool luaBusy = (s.busyPoolCells.count(cid) != 0);
+					if (nowUs >= it->second.second || (elapsed && !luaBusy))
+					{
+						it = mergingCells.erase(it);
+					}
+					else
+					{
+						s.busyPoolCells.insert(cid);
+						++it;
+					}
+				}
+			};
+
+			// Stationary precise Operate tap (fallback only)
+			auto pressOperatePrecise = [&](int expectedHoldBefore, int waitMs) -> bool
+			{
+				nav.releaseJoy(device);
+				::usleep(8000);
+				tapFinger(device, "m_op", nav.btnOperate, OperateTapMs, geom);
+				const std::int64_t t0 = monotonicNowUs();
+				while (monotonicNowUs() - t0 < static_cast<std::int64_t>(waitMs) * 1000LL &&
+					gStopRequested == 0)
+				{
+					::usleep(14000);
+					const Snapshot s = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+					if (!s.viewActive || s.isEnded) return false;
+					if (s.holdGrid != expectedHoldBefore) return true;
+				}
+				return false;
+			};
+
+			// True run-and-grab / run-and-place / run-and-submit: presses & releases Operate ("m_op")
+			// while CONTINUOUSLY steering toward (nextX, nextY) with zero jitter on Operate/joystick.
+			auto pressOperateOnTheRun = [&](
+				int expectedHoldBefore,
+				double nextX,
+				double nextY,
+				bool nextAvoidThrone,
+				int waitMs) -> bool
+			{
+				const std::int64_t t0 = monotonicNowUs();
+				const std::int64_t releaseAtUs =
+					t0 + static_cast<std::int64_t>(std::llround(OperateTapMs * 1000.0));
+				bool opDown = true;
+				device.fingerDown("m_op", nav.btnOperate);
+				int detourSide = 0;
+
+				while (monotonicNowUs() - t0 < static_cast<std::int64_t>(waitMs) * 1000LL &&
+					gStopRequested == 0)
+				{
+					const std::int64_t nowUs = monotonicNowUs();
+					if (opDown && nowUs >= releaseAtUs)
+					{
+						device.fingerUp("m_op");
+						opDown = false;
+					}
+					const Snapshot s = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+					if (!s.viewActive || s.isEnded)
+					{
+						if (opDown) device.fingerUp("m_op");
+						return false;
+					}
+					if (s.holdGrid != expectedHoldBefore)
+					{
+						if (opDown) device.fingerUp("m_op");
+						return true;
+					}
+					// Continuously steer toward next destination on the run (even while op is held!)
+					double vx = 0.0, vy = 0.0;
+					computeAvoidanceDir(
+						s, nextX, nextY, throne, nextAvoidThrone, detourSide, vx, vy);
+					nav.steerJoy(device, geom, vx, vy, 1.0);
+					::usleep(12000);
+				}
+				if (opDown) device.fingerUp("m_op");
+				const Snapshot finalCheck = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+				return finalCheck.viewActive && !finalCheck.isEnded &&
+					finalCheck.holdGrid != expectedHoldBefore;
+			};
+
+			while (gStopRequested == 0)
+			{
+				Snapshot snap = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+				const std::int64_t nowUs = monotonicNowUs();
+
+				if (!snap.viewActive)
+				{
+					nav.releaseJoy(device);
+					if (nowUs - lastActiveUs > waitTimeoutUs)
+					{
+						throw std::runtime_error("火柴妙妙屋界面已关闭或超时，自动停止");
+					}
+					mem.refreshMaps();
+					resolveHandles(mem, viewMgrInstance, strs, handles);
+					loadPoolLayout(mem, handles, strs, layout);
+					::usleep(40000);
+					continue;
+				}
+				lastActiveUs = nowUs;
+
+				if (snap.isEnded || (snap.playStart && snap.remainingTimer <= 0.05 && snap.orders.empty()))
+				{
+					nav.releaseJoy(device);
+					std::cout << "火柴妙妙屋本局结束（得分=" << std::fixed << std::setprecision(0)
+						<< snap.score << "，提交订单 " << ordersSubmitted << " 次）\n";
+					break;
+				}
+
+				// Wait for initial 5s start countdown before orders appear
+				if (!snap.playStart && snap.orders.empty())
+				{
+					::usleep(50000);
+					continue;
+				}
+
+				if (snap.trigger.hasOrder)
+				{
+					throne.observeTrigger(snap.px, snap.py);
+				}
+
+				// Refresh pool layout if match restarted
+				loadPoolLayout(mem, handles, strs, layout);
+
+				// Sync software merge cooldowns with live Lua `play` animation flags
+				syncMergingCells(snap, nowUs);
+
+				// Prune expired blacklist & cellPickCooldown entries
+				for (auto it = blacklist.begin(); it != blacklist.end();)
+				{
+					if (it->second <= nowUs) it = blacklist.erase(it);
+					else ++it;
+				}
+				for (auto it = cellPickCooldown.begin(); it != cellPickCooldown.end();)
+				{
+					if (it->second <= nowUs) it = cellPickCooldown.erase(it);
+					else ++it;
+				}
+				// Clear stale forced placement once hands are empty or holding a different box
+				if (snap.holdGrid == 0 || (forcedPlaceBoxId > 0 && snap.holdGrid != forcedPlaceBoxId))
+				{
+					forcedPlaceBoxId = 0;
+					forcedPlaceCellId = 0;
+					forcedMerge3 = false;
+				}
+				if (snap.holdGrid == 0 || (lastPickedBoxId > 0 && snap.holdGrid != lastPickedBoxId))
+				{
+					lastPickedFromCellId = 0;
+					lastPickedBoxId = 0;
+				}
+
+				const int excludeCell =
+					(snap.holdGrid > 0 && snap.holdGrid == lastPickedBoxId) ? lastPickedFromCellId : 0;
+				const PlannedAction plan = planNextAction(
+					snap, layout, room, throne.cx, throne.cy, blacklist,
+					recentlySubmittedOrderId, recentlySubmittedUntilUs, nowUs,
+					excludeCell, forcedPlaceBoxId, forcedPlaceCellId, forcedMerge3,
+					&cellPickCooldown);
+
+				if (plan.kind == ActionKind::Wait)
+				{
+					nav.releaseJoy(device);
+					if (nowUs - lastWaitLogUs >= 2000000LL)
+					{
+						int innerCnt = 0;
+						for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+						{
+							if (isGroundPickable(it->second, room)) ++innerCnt;
+						}
+						debug() << "[Wait] " << plan.reason
+							<< " (score=" << std::fixed << std::setprecision(0) << snap.score
+							<< ", remain=" << std::setprecision(1) << snap.remainingTimer
+							<< "s, pos=(" << std::setprecision(2) << snap.px << ',' << snap.py << ")"
+							<< ", empty=" << countEmptyCells(snap, layout)
+							<< ", innerBoxes=" << innerCnt
+							<< ", totalBoxes=" << snap.boxes.size()
+							<< ", holdGrid=" << snap.holdGrid
+							<< ", busyCells=" << snap.busyPoolCells.size() << ")\n";
+						lastWaitLogUs = nowUs;
+					}
+					::usleep(100000);
+					continue;
+				}
+
+				debug() << "[Step " << (actionsDone + 1) << "] " << plan.reason
+					<< " (score=" << std::fixed << std::setprecision(0) << snap.score
+					<< ", remain=" << std::setprecision(1) << snap.remainingTimer
+					<< "s, busyCells=" << snap.busyPoolCells.size() << ")\n";
+
+				if (plan.kind == ActionKind::DropItem)
+				{
+					if (snap.myGridId > 0)
+					{
+						const double safeX = snap.px;
+						const double safeY = layout.maxY + 1.8;
+						navigateUntil(
+							mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+							throne, true, false, false,
+							[&](const Snapshot&, double& tx, double& ty) { tx = safeX; ty = safeY; return true; },
+							[&](const Snapshot& s) { return s.myGridId == 0; },
+							[&](const Snapshot& s) { return s.holdItem > 0 || s.holdGrid > 0; },
+							2500, snap);
+					}
+					nav.releaseJoy(device);
+					tapFinger(device, "m_op", nav.btnOperate, OperateTapMs, geom);
+					::usleep(120000);
+					continue;
+				}
+
+				if (plan.kind == ActionKind::PickKey)
+				{
+					const bool reached = navigateUntil(
+						mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+						throne, true, true, true,
+						[&](const Snapshot& s, double& tx, double& ty)
+						{
+							for (std::size_t i = 0; i < s.items.size(); ++i)
+							{
+								if (s.items[i].id == plan.targetBoxId &&
+									(s.items[i].status == 0 || s.items[i].status == 2))
+								{
+									tx = s.items[i].x;
+									ty = s.items[i].y;
+									return true;
+								}
+							}
+							return false;
+						},
+						[&](const Snapshot& s) { return s.trigger.hasItem; },
+						[&](const Snapshot& s) { return s.holdItem == 0 && s.holdGrid == 0 && !s.map2DoorOpen; },
+						7000, snap);
+					if (reached && snap.trigger.hasItem)
+					{
+						tapFinger(device, "m_op", nav.btnOperate, OperateTapMs, geom);
+						const std::int64_t t0 = monotonicNowUs();
+						while (monotonicNowUs() - t0 < 520000LL && gStopRequested == 0)
+						{
+							::usleep(16000);
+							const Snapshot s = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (s.holdItem > 0) { ++actionsDone; break; }
+						}
+					}
+					else if (snap.holdItem == 0)
+					{
+						blacklist[100000 + plan.targetBoxId] = monotonicNowUs() + 6000000LL;
+					}
+					continue;
+				}
+
+				if (plan.kind == ActionKind::UnlockDoor)
+				{
+					const bool reached = navigateUntil(
+						mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+						throne, true, false, false,
+						[&](const Snapshot&, double& tx, double& ty) { tx = 0.0; ty = 7.4; return true; },
+						[&](const Snapshot& s) { return std::hypot(s.px - 0.0, s.py - 7.4) < 1.2 || s.map2DoorOpen; },
+						[&](const Snapshot& s) { return s.holdItem > 0 && !s.map2DoorOpen; },
+						8000, snap);
+					if (reached && !snap.map2DoorOpen && snap.holdItem > 0)
+					{
+						tapFinger(device, "m_op", nav.btnOperate, OperateTapMs, geom);
+						const std::int64_t t0 = monotonicNowUs();
+						while (monotonicNowUs() - t0 < 600000LL && gStopRequested == 0)
+						{
+							::usleep(20000);
+							const Snapshot s = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (s.map2DoorOpen || s.holdItem == 0)
+							{
+								++actionsDone;
+								std::cout << "已开启团结2北侧魔法门，开始提交订单！\n";
+								break;
+							}
+						}
+					}
+					continue;
+				}
+
+				if (plan.kind == ActionKind::SubmitOrder)
+				{
+					// Aim for the closest outer point on the safe Submit Throne rectangle
+					// (on Map 2 enter from the north Magic Door at (0.02, 4.63))
+					std::vector<std::pair<double, double>> orderTargets;
+					if (snap.mapId == 2)
+					{
+						orderTargets.push_back(std::make_pair(0.02, 4.63));
+					}
+					else if (throne.known)
+					{
+						double ox = throne.cx, oy = throne.cy;
+						throne.nearestSubmitTarget(snap.px, snap.py, ox, oy);
+						orderTargets.push_back(std::make_pair(ox, oy));
+					}
+					else
+					{
+						orderTargets.push_back(std::make_pair(layout.centerX, layout.maxY + 3.0));
+						orderTargets.push_back(std::make_pair(layout.centerX, layout.minY - 3.0));
+						orderTargets.push_back(std::make_pair(0.0, -2.5));
+						orderTargets.push_back(std::make_pair(0.0, 10.0));
+					}
+
+					bool reached = false;
+					for (std::size_t ti = 0; ti < orderTargets.size() && gStopRequested == 0; ++ti)
+					{
+						const double ox = orderTargets[ti].first;
+						const double oy = orderTargets[ti].second;
+						reached = navigateUntil(
+							mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+							throne, false, true, true,
+							[&](const Snapshot& s, double& tx, double& ty)
+							{
+								if (s.mapId == 2)
+								{
+									tx = 0.02;
+									ty = 4.63;
+								}
+								else if (throne.known)
+								{
+									throne.nearestSubmitTarget(s.px, s.py, tx, ty);
+								}
+								else
+								{
+									tx = ox;
+									ty = oy;
+								}
+								return true;
+							},
+							[&](const Snapshot& s) { return s.trigger.hasOrder; },
+							[&](const Snapshot& s) { return s.holdGrid == plan.targetBoxId && (s.mapId != 2 || s.map2DoorOpen); },
+							snap.mapId == 2 ? 9000 : 5500, snap);
+						if (reached || snap.holdGrid != plan.targetBoxId) break;
+					}
+
+					if (reached && snap.trigger.hasOrder)
+					{
+						// Submit on the run while immediately peeling cleanly away from the throne
+						// (on Map 2 peel NORTH back out the Magic Door!)
+						const double peelX = (snap.mapId == 2)
+							? 0.0
+							: ((snap.px < throne.cx) ? (throne.cx - 2.3) : (throne.cx + 2.3));
+						const double peelY = (snap.mapId == 2) ? 7.8 : (layout.maxY - 0.5);
+						const bool ok = pressOperateOnTheRun(
+							snap.holdGrid, peelX, peelY, (snap.mapId != 2), 520);
+						if (ok)
+						{
+							++ordersSubmitted;
+							++actionsDone;
+							recentlySubmittedOrderId = plan.targetOrderId;
+							recentlySubmittedUntilUs = monotonicNowUs() + 900000LL;
+							const Snapshot after = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							std::cout << "提交订单 #" << ordersSubmitted
+								<< " [方块=" << plan.targetDefineId
+								<< "] score=" << std::fixed << std::setprecision(0) << after.score
+								<< ", remain=" << std::setprecision(1) << after.remainingTimer << "s\n";
+						}
+					}
+					continue;
+				}
+
+				if (plan.kind == ActionKind::PlaceOnPool)
+				{
+					const auto cit = layout.idToIndex.find(plan.targetCellId);
+					if (cit == layout.idToIndex.end()) continue;
+					const int cellIdx = cit->second;
+					const HexCell& cell = layout.cells[static_cast<std::size_t>(cellIdx)];
+					const double gx = cell.x;
+					const double gy = cell.y + 0.5;
+
+					// Pre-compute next ground box to pivot toward on the run right as we drop!
+					double pivotX = layout.centerX;
+					double pivotY = layout.centerY;
+					{
+						double bestD = 1e18;
+						for (auto it = snap.boxes.begin(); it != snap.boxes.end(); ++it)
+						{
+							if (it->first == plan.targetBoxId || !isGroundPickable(it->second, room)) continue;
+							const auto bl = blacklist.find(it->first);
+							if (bl != blacklist.end() && bl->second > nowUs) continue;
+							const double d = std::hypot(it->second.x - gx, it->second.y - gy);
+							if (d < bestD) { bestD = d; pivotX = it->second.x; pivotY = it->second.y; }
+						}
+					}
+
+					const bool reached = navigateUntil(
+						mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+						throne, true, true, true,
+						[&](const Snapshot&, double& tx, double& ty) { tx = gx; ty = gy; return true; },
+						[&](const Snapshot& s)
+						{
+							return s.myGridId == cell.id && !s.myGridHasBox &&
+								std::hypot(s.px - gx, s.py - gy) < 0.62;
+						},
+						[&](const Snapshot& s)
+						{
+							return s.holdGrid == plan.targetBoxId &&
+								cellDefineId(s, cell.id) == 0;
+						},
+						5000, snap);
+
+					if (reached && snap.myGridId == cell.id && !snap.myGridHasBox)
+					{
+						// Predict whether this placement triggers a 3-merge / 5-merge so we can
+						// immediately mark the cell(s) busy and go haul other boxes without waiting!
+						std::vector<int> mergeMembers;
+						const bool willMerge =
+							(boxTier(plan.targetDefineId) < 4) &&
+							(componentSizeWith(snap, layout, cellIdx, plan.targetDefineId, &mergeMembers) >= 3);
+						bool placedOk = pressOperateOnTheRun(snap.holdGrid, pivotX, pivotY, true, 520);
+						if (!placedOk)
+						{
+							// If still holding the box over the same cell after edge graze, do a crisp precise retry
+							const Snapshot chk = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (chk.holdGrid == plan.targetBoxId && chk.myGridId == cell.id && !chk.myGridHasBox)
+							{
+								placedOk = pressOperatePrecise(chk.holdGrid, 420);
+							}
+						}
+						if (placedOk)
+						{
+							++actionsDone;
+							forcedPlaceBoxId = 0;
+							forcedPlaceCellId = 0;
+							forcedMerge3 = false;
+							lastPickedFromCellId = 0;
+							lastPickedBoxId = 0;
+							if (willMerge)
+							{
+								for (std::size_t mi = 0; mi < mergeMembers.size(); ++mi)
+								{
+									const int mid = layout.cells[static_cast<std::size_t>(mergeMembers[mi])].id;
+									markCellMerging(mid, 1800);
+								}
+								debug() << "触发合成 [方块=" << plan.targetDefineId
+									<< ", 格位=#" << cell.id
+									<< ", 参与=" << mergeMembers.size()
+									<< "]，不干等，立即去搬运其它物资！\n";
+							}
+							else
+							{
+								// Prevent immediately re-picking the cell we just placed into
+								cellPickCooldown[cell.id] = monotonicNowUs() + 3500000LL;
+							}
+						}
+					}
+					continue;
+				}
+
+				if (plan.kind == ActionKind::PickFromPool)
+				{
+					const auto cit = layout.idToIndex.find(plan.targetCellId);
+					if (cit == layout.idToIndex.end()) continue;
+					const HexCell& cell = layout.cells[static_cast<std::size_t>(cit->second)];
+					const double gx = cell.x;
+					const double gy = cell.y + 0.5;
+					bool cellTurnedBusy = false;
+
+					// Pre-compute run-and-pick pivot destination (order -> throne, consolidation -> target cell)
+					double pivotX = layout.centerX;
+					double pivotY = layout.centerY;
+					bool pivotAvoidThrone = true;
+					bool matchesOrder = false;
+					for (std::size_t oi = 0; oi < snap.orders.size(); ++oi)
+					{
+						if (snap.orders[oi].defineId == plan.targetDefineId)
+						{
+							matchesOrder = true;
+							break;
+						}
+					}
+					if (matchesOrder)
+					{
+						throne.nearestSubmitTarget(gx, gy, pivotX, pivotY);
+						pivotAvoidThrone = false;
+					}
+					else if (plan.targetToCellId > 0)
+					{
+						const auto tit = layout.idToIndex.find(plan.targetToCellId);
+						if (tit != layout.idToIndex.end())
+						{
+							pivotX = layout.cells[static_cast<std::size_t>(tit->second)].x;
+							pivotY = layout.cells[static_cast<std::size_t>(tit->second)].y + 0.5;
+						}
+					}
+
+					const bool reached = navigateUntil(
+						mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+						throne, true, true, true,
+						[&](const Snapshot&, double& tx, double& ty) { tx = gx; ty = gy; return true; },
+						[&](const Snapshot& s)
+						{
+							if (s.myGridId == cell.id && s.myGridPlaying)
+							{
+								cellTurnedBusy = true;
+								return true;
+							}
+							return s.myGridId == cell.id && s.myGridHasBox && !s.myGridPlaying &&
+								std::hypot(s.px - gx, s.py - gy) < 0.62;
+						},
+						[&](const Snapshot& s)
+						{
+							if (s.busyPoolCells.count(cell.id) != 0)
+							{
+								cellTurnedBusy = true;
+								return false;
+							}
+							return s.holdGrid == 0 && cellDefineId(s, cell.id) == plan.targetDefineId;
+						},
+						5000, snap);
+
+					if (cellTurnedBusy)
+					{
+						markCellMerging(cell.id, 1200);
+						debug() << "格位 #" << cell.id << " 正在播放合成动画，先去搬运其它物资\n";
+						continue;
+					}
+
+					if (reached && snap.myGridId == cell.id && snap.myGridHasBox && !snap.myGridPlaying)
+					{
+						bool pickedOk = pressOperateOnTheRun(0, pivotX, pivotY, pivotAvoidThrone, 520);
+						if (!pickedOk)
+						{
+							const Snapshot chk = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (chk.holdGrid == 0 && chk.myGridId == cell.id && chk.myGridHasBox && !chk.myGridPlaying)
+							{
+								pickedOk = pressOperatePrecise(0, 420);
+							}
+						}
+						if (pickedOk)
+						{
+							++actionsDone;
+							const Snapshot afterPick =
+								readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (afterPick.holdGrid > 0)
+							{
+								lastPickedFromCellId = cell.id;
+								lastPickedBoxId = afterPick.holdGrid;
+								if (plan.targetToCellId > 0)
+								{
+									forcedPlaceBoxId = afterPick.holdGrid;
+									forcedPlaceCellId = plan.targetToCellId;
+									forcedMerge3 = plan.targetAllow3Merge;
+								}
+							}
+						}
+					}
+					continue;
+				}
+
+				if (plan.kind == ActionKind::PickGroundBox)
+				{
+					// Pre-compute next destination for seamless run-and-grab pivot!
+					double pivotX = layout.centerX;
+					double pivotY = layout.centerY;
+					bool pivotAvoidThrone = true;
+					auto computePivotForDef = [&](int defId, double bx0, double by0)
+					{
+						for (std::size_t i = 0; i < snap.orders.size(); ++i)
+						{
+							if (snap.orders[i].defineId == defId)
+							{
+								throne.nearestSubmitTarget(bx0, by0, pivotX, pivotY);
+								pivotAvoidThrone = false;
+								return;
+							}
+						}
+						const int nextCellId = chooseBestPoolCell(
+							snap, layout, room, throne.cx, throne.cy, defId, bx0, by0);
+						const auto dit = layout.idToIndex.find(nextCellId);
+						if (dit != layout.idToIndex.end())
+						{
+							pivotX = layout.cells[static_cast<std::size_t>(dit->second)].x;
+							pivotY = layout.cells[static_cast<std::size_t>(dit->second)].y + 0.5;
+						}
+						pivotAvoidThrone = true;
+					};
+
+					const auto bit0 = snap.boxes.find(plan.targetBoxId);
+					const double bx0 = (bit0 != snap.boxes.end()) ? bit0->second.x : snap.px;
+					const double by0 = (bit0 != snap.boxes.end()) ? bit0->second.y : snap.py;
+					computePivotForDef(plan.targetDefineId, bx0, by0);
+
+					int triggeredDef = plan.targetDefineId;
+					const bool reached = navigateUntil(
+						mem, viewMgrInstance, handles, strs, &layout, geom, options, device, nav,
+						throne, true, true, true,
+						[&](const Snapshot& s, double& tx, double& ty)
+						{
+							const auto bit = s.boxes.find(plan.targetBoxId);
+							if (bit == s.boxes.end() || !isGroundPickable(bit->second, room))
+							{
+								return false;
+							}
+							tx = bit->second.x;
+							ty = bit->second.y;
+							return true;
+						},
+						[&](const Snapshot& s)
+						{
+							// Accept target box, identical defineId, OR any active order box we pass over!
+							for (std::size_t i = 0; i < s.trigger.boxIds.size(); ++i)
+							{
+								const int bid = s.trigger.boxIds[i];
+								if (bid == plan.targetBoxId)
+								{
+									triggeredDef = plan.targetDefineId;
+									return true;
+								}
+								const auto bit = s.boxes.find(bid);
+								if (bit == s.boxes.end()) continue;
+								if (bit->second.defineId == plan.targetDefineId)
+								{
+									triggeredDef = bit->second.defineId;
+									return true;
+								}
+								for (std::size_t oi = 0; oi < s.orders.size(); ++oi)
+								{
+									if (s.orders[oi].defineId == bit->second.defineId)
+									{
+										triggeredDef = bit->second.defineId;
+										computePivotForDef(triggeredDef, s.px, s.py);
+										return true;
+									}
+								}
+							}
+							return false;
+						},
+						[&](const Snapshot& s)
+						{
+							if (s.holdGrid != 0 || s.holdItem != 0) return false;
+							const auto bit = s.boxes.find(plan.targetBoxId);
+							return bit != s.boxes.end() && isGroundPickable(bit->second, room);
+						},
+						5500, snap);
+
+					if (reached)
+					{
+						// True run-and-grab: steer continuously toward pivot while pressing Operate
+						// and waiting up to 520ms for server ack (no premature double-tap/drop!).
+						if (pressOperateOnTheRun(0, pivotX, pivotY, pivotAvoidThrone, 520))
+						{
+							++actionsDone;
+						}
+						else
+						{
+							// Only retry if still standing inside trigger with empty hands
+							const Snapshot retrySnap = readSnapshot(mem, viewMgrInstance, handles, strs, &layout);
+							if (retrySnap.holdGrid == 0 && !retrySnap.trigger.boxIds.empty())
+							{
+								if (pressOperateOnTheRun(0, pivotX, pivotY, pivotAvoidThrone, 380))
+								{
+									++actionsDone;
+								}
+								else
+								{
+									blacklist[plan.targetBoxId] = monotonicNowUs() + 3500000LL;
+								}
+							}
+						}
+					}
+					else if (snap.holdGrid == 0 && snap.holdItem == 0)
+					{
+						blacklist[plan.targetBoxId] = monotonicNowUs() + 6000000LL;
+					}
+					continue;
+				}
+			}
+
+			nav.releaseJoy(device);
+			device.releaseAll();
+		}
+
+		void run(
+			LuaMemory& mem,
+			const ScreenGeometry& geom,
+			const Options& options,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs)
+		{
+			runInGame(mem, geom, options, viewMgrInstance, strs, nullptr);
+		}
+
+		void runFromWaitingRoom(
+			LuaMemory& mem,
+			const ScreenGeometry& geom,
+			const Options& options,
+			std::uint64_t viewMgrInstance,
+			const std::map<std::string, LuaStringAddress>& strs,
+			const RoomState& room)
+		{
+			const int effMapId = room.effectiveMapId();
+			const std::string modeLabel = !room.roomModeName.empty()
+				? room.roomModeName
+				: (effMapId == 1 ? "团结1" : (effMapId == 2 ? "团结2" : "(未知)"));
+
+			std::cout
+				<< "[场景: 火柴妙妙屋等待房间]\n"
+				<< "房间信息: ID=" << room.roomId
+				<< "，房名=" << (room.roomName.empty() ? "(未知)" : room.roomName)
+				<< "，模式=" << modeLabel
+				<< " (mapId=" << effMapId << ", roomType=" << room.roomType << ")\n";
+
+			if (!room.isSupportedCoopMap())
+			{
+				std::ostringstream msg;
+				msg << "火柴妙妙屋等待房间当前地图/模式不支持（mapId=" << effMapId
+					<< ", roomType=" << room.roomType << ", 模式=" << modeLabel
+					<< "），仅支持合作地图 团结1 与 团结2";
+				throw std::runtime_error(msg.str());
+			}
+
+			if (options.dryRun)
+			{
+				std::cout << "dry-run: 火柴妙妙屋等待房间已就绪，未注入任何触摸\n";
+				return;
+			}
+
+			if (::geteuid() != 0)
+			{
+				warning() << "当前 euid 不是 0，打开 uinput 很可能失败\n";
+			}
+
+			const Point startPt{
+				percentageToPixel(StartButtonPercent.x, geom.width, "mh.start.x"),
+				percentageToPixel(StartButtonPercent.y, geom.height, "mh.start.y")
+			};
+
+			UInputTouchDevice device(geom);
+			std::cout << "uinput: " << device.path() << "；点击开始按钮并校验开局...\n";
+			const std::int64_t clickEpochUs = monotonicNowUs();
+			tapFinger(device, "start-button", startPt, StartTapMs, geom);
+
+			// Phase 1: Confirm start succeeded (waiting room closed or game view opened)
+			bool sawLeftRoom = false;
+			{
+				const std::int64_t confirmDeadlineUs =
+					clickEpochUs + static_cast<std::int64_t>(StartConfirmTimeoutMs) * 1000LL;
+				std::int64_t lastMapsUs = monotonicNowUs();
+				bool confirmed = false;
+				while (monotonicNowUs() < confirmDeadlineUs && gStopRequested == 0)
+				{
+					const std::int64_t nowUs = monotonicNowUs();
+					if (nowUs - lastMapsUs >= 200000LL)
+					{
+						mem.refreshMaps();
+						lastMapsUs = nowUs;
+					}
+					const RoomState curRoom = readRoomState(mem, viewMgrInstance, strs);
+					const bool leftRoom = !curRoom.panelOpen;
+					const bool enteredGame = isViewOpen(mem, viewMgrInstance, strs);
+					if (leftRoom) sawLeftRoom = true;
+					if (leftRoom || enteredGame)
+					{
+						mem.refreshMaps();
+						std::cout << "已确认开始游戏生效（耗时 "
+							<< std::fixed << std::setprecision(1)
+							<< (monotonicNowUs() - clickEpochUs) / 1000.0
+							<< " ms），等待进入火柴妙妙屋场景...\n";
+						confirmed = true;
+						break;
+					}
+					::usleep(StartPollUs);
+				}
+				if (gStopRequested != 0)
+				{
+					device.releaseAll();
+					throw std::runtime_error("收到停止信号，已中止开局确认");
+				}
+				if (!confirmed)
+				{
+					device.releaseAll();
+					throw std::runtime_error(
+						"点击“开始游戏”后未能成功开始游戏（超时 " +
+						std::to_string(StartConfirmTimeoutMs) +
+						" ms 仍停留在等待房间），已退出");
+				}
+			}
+
+			// Phase 2: Wait for MatchHouse scene & Lua components to load
+			std::map<std::string, LuaStringAddress> liveStrs = strs;
+			auto refreshMissingStrings = [&]()
+			{
+				std::vector<std::string> missing;
+				const std::vector<std::string>& needed = probeStringList();
+				for (std::size_t i = 0; i < needed.size(); ++i)
+				{
+					if (liveStrs.find(needed[i]) == liveStrs.end())
+					{
+						missing.push_back(needed[i]);
+					}
+				}
+				if (!missing.empty())
+				{
+					const std::map<std::string, LuaStringAddress> found = mem.findStrings(missing);
+					for (auto it = found.begin(); it != found.end(); ++it)
+					{
+						liveStrs[it->first] = it->second;
+					}
+				}
+			};
+
+			{
+				const std::int64_t sceneDeadlineUs =
+					monotonicNowUs() + static_cast<std::int64_t>(EnterSceneTimeoutMs) * 1000LL;
+				std::int64_t lastMapsUs = monotonicNowUs();
+				std::int64_t lastStrScanUs = 0;
+				bool sceneReady = false;
+
+				while (monotonicNowUs() < sceneDeadlineUs && gStopRequested == 0)
+				{
+					const std::int64_t nowUs = monotonicNowUs();
+					if (nowUs - lastMapsUs >= 250000LL)
+					{
+						mem.refreshMaps();
+						lastMapsUs = nowUs;
+					}
+					const RoomState curRoom = readRoomState(mem, viewMgrInstance, liveStrs);
+					if (!curRoom.panelOpen)
+					{
+						sawLeftRoom = true;
+					}
+					else if (sawLeftRoom)
+					{
+						device.releaseAll();
+						throw std::runtime_error("开局流程中断：进入火柴妙妙屋前已退回等待房间，已退出");
+					}
+
+					if (nowUs - lastStrScanUs >= 400000LL)
+					{
+						refreshMissingStrings();
+						lastStrScanUs = nowUs;
+					}
+
+					if (isViewOpen(mem, viewMgrInstance, liveStrs))
+					{
+						CachedHandles testHandles;
+						PoolLayout testLayout;
+						if (resolveHandles(mem, viewMgrInstance, liveStrs, testHandles) &&
+							loadPoolLayout(mem, testHandles, liveStrs, testLayout))
+						{
+							// One final sweep for any optional MatchHouse strings (e.g. end panels)
+							mem.refreshMaps();
+							refreshMissingStrings();
+							std::cout << "已进入火柴妙妙屋场景（耗时 "
+								<< std::fixed << std::setprecision(1)
+								<< (monotonicNowUs() - clickEpochUs) / 1000.0
+								<< " ms）\n";
+							sceneReady = true;
+							break;
+						}
+					}
+					::usleep(PollUs);
+				}
+
+				if (gStopRequested != 0)
+				{
+					device.releaseAll();
+					throw std::runtime_error("收到停止信号，已中止等待进入场景");
+				}
+				if (!sceneReady)
+				{
+					device.releaseAll();
+					throw std::runtime_error(
+						"等待进入火柴妙妙屋场景超时（" +
+						std::to_string(EnterSceneTimeoutMs) +
+						" ms），开局失败，已退出");
+				}
+			}
+
+			runInGame(mem, geom, options, viewMgrInstance, liveStrs, &device);
+		}
+	} // namespace MatchHouse
+
+	// =========================================================================
 	// CLI & unified entry point
 	// =========================================================================
 
 	void printHelp(std::ostream& output, const char* executable)
 	{
 		output
-			<< "奥比岛小游戏统一助手（星乐咖音游 / 叠蛋糕 / 扫雷）\n"
+			<< "奥比岛小游戏统一助手（星乐咖音游 / 叠蛋糕 / 泡泡龙 / 扫雷 / 火柴妙妙屋）\n"
 			<< "全程只读 /proc/<pid>/mem 自动识别场景，通过 /dev/uinput 注入触控（需要 root）\n\n"
 			<< "用法:\n"
 			<< "  " << executable << " [选项]\n\n"
@@ -7793,27 +13327,24 @@ namespace
 			<< "      --game-pid PID              指定目标游戏进程 PID（多进程时优先于 --game-uid / --game-package）\n"
 			<< "      --game-uid ID               指定 Android User ID（<10000）或具体应用 UID（>=10000）\n"
 			<< "      --game-package PACKAGE      指定目标游戏包名（配合用户筛选）\n"
-			<< "  -l, --log-level LEVEL           日志阈值：debug|info|warning|error（默认 info）\n"
-			<< "      --jitter-tap-radius N       点击坐标随机方向半径抖动（px 或加 % 按短边百分比，默认 0%-2%）\n"
-			<< "      --jitter-tap-duration N     点击时长上下随机抖动（ms 或加 % 按基准时长百分比，默认 0%-2%）\n"
-			<< "      --jitter-press-radius N     长按坐标随机方向半径抖动（px 或加 % 按短边百分比，默认 0%-2%）\n"
-			<< "      --jitter-press-duration N   长按时长上下随机抖动（ms 或加 % 按基准时长百分比，默认 0%-2%）\n"
-			<< "      --jitter-swipe-distance N   滑动距离上下随机抖动百分比（默认 0%-2%）\n"
-			<< "      --jitter-swipe-degree N     滑动角度上下随机抖动度数（默认 0-2）\n"
+			<< "  -l, --log-level, --loglevel L   日志阈值：a|t|d|i|w|e|f|o 或全称（默认 info）\n"
+			<< "  -j, --jitter VAL                抖动开关：0|false 关闭全部抖动，其它值启用各场景默认抖动（默认启用）\n"
 			<< "      --dry-run                   只读识别场景与状态，不注入任何触摸\n"
 			<< "  -h, --help                      显示帮助\n"
 			<< "  -v, --version                   显示版本\n\n"
 			<< "支持自动识别的场景:\n"
 			<< "  1. 星乐咖等待房间（自动读取房间曲目与难度，校验成功开局后按 gameTime 播放谱面）\n"
 			<< "  2. 叠蛋糕小游戏（实时读取箭头力度、风速与顶层坐标，精确反解目标力度自动投掷）\n"
-			<< "  3. 扫雷小游戏（只读解析 9x16 棋盘与 24 雷位置，自动安全扫雷）\n";
+			<< "  3. 泡泡龙小游戏（实时读取 9x13 棋盘与角度，1:1 物理仿真与闭环瞄准自动消除）\n"
+			<< "  4. 扫雷小游戏（只读解析 9x16 棋盘与 24 雷位置，自动安全扫雷）\n"
+			<< "  5. 火柴妙妙屋（含等待房间自动开局，团结1/团结2：虚拟摇杆闭环合成与提交）\n";
 	}
 
 	void printVersion(std::ostream& output)
 	{
 		output
-			<< "This is OBI, Version " << ObiVersionName
-			<< " (" << ObiVersionCode << ").\n";
+			<< "This is AOBI, Version " << AobiVersionName
+			<< " (" << AobiVersionCode << ").\n";
 	}
 
 	std::string asciiLower(const std::string& value)
@@ -7854,10 +13385,8 @@ namespace
 	bool optionRequiresValue(const std::string& arg)
 	{
 		return arg == "--game-pid" || arg == "--game-uid" || arg == "--game-package" ||
-			arg == "-l" || arg == "--log-level" ||
-			arg == "--jitter-tap-radius" || arg == "--jitter-tap-duration" ||
-			arg == "--jitter-press-radius" || arg == "--jitter-press-duration" ||
-			arg == "--jitter-swipe-distance" || arg == "--jitter-swipe-degree";
+			arg == "-l" || arg == "--log-level" || arg == "--loglevel" ||
+			arg == "-j" || arg == "--jitter";
 	}
 
 	EarlyOptionRequest scanEarlyOptions(int argc, char* argv[])
@@ -7938,57 +13467,14 @@ namespace
 				options.hasUid = true;
 				options.uid = static_cast<int>(parsedUid);
 			}
-			else if (arg == "-l" || arg == "--log-level")
+			else if (arg == "-l" || arg == "--log-level" || arg == "--loglevel")
 			{
 				options.logLevel = parseLogLevel(requireArg(argc, argv, i, rawArg));
 			}
-			else if (arg == "--jitter-tap-radius")
+			else if (arg == "-j" || arg == "--jitter")
 			{
-				options.jitterTapRadius = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterTapRadius,
-					JitterUnitMode::OptionalPercent,
-					10000, 50, "--jitter-tap-radius", options.parseWarnings);
-			}
-			else if (arg == "--jitter-tap-duration")
-			{
-				options.jitterTapDuration = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterTapDuration,
-					JitterUnitMode::OptionalPercent,
-					10000, 95, "--jitter-tap-duration", options.parseWarnings);
-			}
-			else if (arg == "--jitter-press-radius")
-			{
-				options.jitterPressRadius = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterPressRadius,
-					JitterUnitMode::OptionalPercent,
-					10000, 50, "--jitter-press-radius", options.parseWarnings);
-			}
-			else if (arg == "--jitter-press-duration")
-			{
-				options.jitterPressDuration = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterPressDuration,
-					JitterUnitMode::OptionalPercent,
-					10000, 95, "--jitter-press-duration", options.parseWarnings);
-			}
-			else if (arg == "--jitter-swipe-distance")
-			{
-				options.jitterSwipeDistance = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterSwipeDistance,
-					JitterUnitMode::AlwaysPercent,
-					50, 50, "--jitter-swipe-distance", options.parseWarnings);
-			}
-			else if (arg == "--jitter-swipe-degree")
-			{
-				options.jitterSwipeDegree = parseJitterSelection(
-					requireArg(argc, argv, i, rawArg),
-					options.jitterSwipeDegree,
-					JitterUnitMode::AbsoluteOnly,
-					90, 90, "--jitter-swipe-degree", options.parseWarnings);
+				const std::string val = asciiLower(trim(requireArg(argc, argv, i, rawArg)));
+				options.enableJitter = !(val == "0" || val == "false");
 			}
 			else
 			{
@@ -8043,12 +13529,7 @@ int main(int argc, char* argv[])
 		}
 		else
 		{
-			debug() << "抖动配置: tapRadius=" << formatJitterSelection(options.jitterTapRadius)
-				<< ", tapDuration=" << formatJitterSelection(options.jitterTapDuration)
-				<< ", pressRadius=" << formatJitterSelection(options.jitterPressRadius)
-				<< ", pressDuration=" << formatJitterSelection(options.jitterPressDuration)
-				<< ", swipeDistance=" << formatJitterSelection(options.jitterSwipeDistance)
-				<< ", swipeDegree=" << formatJitterSelection(options.jitterSwipeDegree) << '\n';
+			debug() << "抖动开关: " << (options.enableJitter ? "启用（各场景默认配置）" : "关闭") << '\n';
 			if (!options.dryRun)
 			{
 				std::signal(SIGINT, signalHandler);
@@ -8087,7 +13568,30 @@ int main(int argc, char* argv[])
 				"curWind", "curLevel", "layerCount", "maxLayer", "curRoundIndex",
 				"curHp", "_score", "hasCake", "hasInput", "waitingUpdate",
 				"timeOver", "isWin", "stackInfo", "topX", "topY", "topR",
-				"onUpdate", "getFlyTime", "localToWorld"
+				"onUpdate", "getFlyTime", "localToWorld",
+				// PuzzleBobble
+				"PuzzleBobbleGameView", "PuzzleBobbleController", "mgr",
+				"isStart", "userPlayerGameData", "userMgr", "opView", "myGameView",
+				"_pointPos", "isGameOver", "firing", "pressTime",
+				"isPressLeft", "isPressRight", "isPlaying", "isPause", "isDead",
+				"map", "pos", "physics", "point", "queue", "sync", "skillPointComp",
+				"dataList", "isSwapParity", "curAngle", "speed", "leftLimit", "rightLimit",
+				"curBubbleType", "nextBubbleType", "countOfBallType",
+				"tick", "nextAddTick", "curPoint", "len", "score",
+				"_obscuredValue", "_obscuredKey", "levelInfo",
+				"_pointMap", "_needPointMap", "skillUniversalBobble", "skillBoomBobble",
+				"minPointX", "maxPointX", "minPointY", "updateInterval",
+				"radius", "diameter", "yPositionScale", "_decisionYScale",
+				"width", "height", "x", "y",
+				// MatchHouse (CombineGame)
+				"CombineGameMainPanel", "CombineGameModel",
+				"CombineGameResultPanel", "CombineGameVictoryPanel", "CombineGameTeamVictoryPanel",
+				"triggerHandler", "_scene", "_map", "myGrid", "_playerMo", "leftTime",
+				"_userPlayer", "mover", "_posX", "_posY", "_speed",
+				"interactionMgr", "fixedHandlerMap", "Fix_501", "syntheticPools", "gridList",
+				"Fix_2203", "doorBuilds", "status",
+				"boxes", "orders", "syntheticPoolData", "scores", "items", "Build",
+				"remainingTimer", "playStart", "play"
 			};
 
 			const std::map<std::string, LuaStringAddress> strs = mem.findStrings(probeStrings);
@@ -8117,9 +13621,17 @@ int main(int argc, char* argv[])
 			// 1. Detect Star Music waiting room
 			const StarMusic::RoomState musicRoom =
 				StarMusic::readRoomState(mem, viewMgrInstance, strs);
+			const MatchHouse::RoomState matchHouseRoom =
+				MatchHouse::readRoomState(mem, viewMgrInstance, strs);
 			if (musicRoom.panelOpen && musicRoom.isMusicGameRoom && musicRoom.musicUniqueId > 0)
 			{
 				StarMusic::run(mem, geom, options, viewMgrInstance, strs, musicRoom);
+				status = gStopRequested == 0 ? 0 : 130;
+			}
+			else if (matchHouseRoom.panelOpen && matchHouseRoom.isMatchHouseRoom)
+			{
+				// 1b. Detect MatchHouse waiting room (auto-click Start & verify)
+				MatchHouse::runFromWaitingRoom(mem, geom, options, viewMgrInstance, strs, matchHouseRoom);
 				status = gStopRequested == 0 ? 0 : 130;
 			}
 			else if (ThrowCake::isViewOpen(mem, viewMgrInstance, strs) &&
@@ -8129,9 +13641,21 @@ int main(int argc, char* argv[])
 				ThrowCake::run(mem, geom, options, viewMgrInstance, strs);
 				status = gStopRequested == 0 ? 0 : 130;
 			}
+			else if (PuzzleBobble::isViewOpen(mem, viewMgrInstance, strs))
+			{
+				// 3. Detect PuzzleBobble game view
+				PuzzleBobble::run(mem, geom, options, viewMgrInstance, strs);
+				status = gStopRequested == 0 ? 0 : 130;
+			}
+			else if (MatchHouse::isViewOpen(mem, viewMgrInstance, strs))
+			{
+				// 4. Detect MatchHouse (CombineGame) view
+				MatchHouse::run(mem, geom, options, viewMgrInstance, strs);
+				status = gStopRequested == 0 ? 0 : 130;
+			}
 			else
 			{
-				// 3. Detect Minesweeper board
+				// 5. Detect Minesweeper board
 				Minesweeper::BoardScanResult mineScan = Minesweeper::scanBoard(mem);
 				debug() << "扫雷探测: detected=" << (mineScan.detected ? "true" : "false")
 					<< ", selectedCount=" << mineScan.selectedCount
@@ -8145,7 +13669,7 @@ int main(int argc, char* argv[])
 				{
 					// No supported scene found: print currently open views for diagnostics
 					std::ostringstream msg;
-					msg << "未识别到支持的小游戏场景（星乐咖等待房间 / 叠蛋糕 / 扫雷）";
+					msg << "未识别到支持的小游戏场景（星乐咖等待房间 / 叠蛋糕 / 泡泡龙 / 扫雷 / 火柴妙妙屋及等待房间）";
 					if (viewMgrInstance != 0 && strs.find("_views") != strs.end())
 					{
 						const std::vector<std::string> openViews =

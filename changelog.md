@@ -1,3 +1,26 @@
+## Bypasser_v2027010113
+
+- Add support for HMA-OSS v94 and v95 configurations and refactor ``generateHMAOSSConfigurations()``. 
+- Always process ``N`` rules regardless of Android API level and improve Windows compatibility in ``generate.cpp``. 
+- Update ``database.json`` (``3.8.5.6`` -> ``3.8.6.7``), expanding ``C_A``, ``C_M``, ``M``, ``S``, and ``N``, and moving ``com.google.android.gsf`` to ``C``. 
+- Show tag counts and relax the keybox picker filter in the web UI. 
+- Simplify ``update-binary``, remove ``src/system/placeholder``, and refine action log wording. 
+- Happy New Year! 
+
+---
+
+## Bypasser_v2026122822
+
+- Add support for OhMyKeyMint. 
+- Automatically load ``*.ko`` images under ``/data/adb/loader`` during the ``post-fs-data`` stage and add a ``*.ko`` importer block in the web UI. 
+- Reconstruct the action scripts with two procedures merged and move ``Release/`` to ``builds/``. 
+- Improve POSIX shell compatibility across the module scripts. 
+- Refactor ``generate.cpp`` logging into a dedicated class, resolve the ``nlohmann::json`` dependency, and bump the major NDK version to 30. 
+- Optimize ``synchronizeDatabase.py`` and update ``README.md`` and the build scripts. 
+- Rearrange the storage architecture in ``cpp``. 
+
+---
+
 ## Bypasser_v2026091003
 
 - Adapt to Magisk 31000. 

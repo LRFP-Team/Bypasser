@@ -4,8 +4,9 @@
 #include <regex>
 #include <vector>
 
-#include <android/api-level.h>
+#if !(defined WIN32 || defined _WIN32 || defined WIN64 || defined _WIN64)
 #include <unistd.h>
+#endif
 
 #include "json.hpp" // https://github.com/nlohmann/json
 
@@ -78,14 +79,18 @@ class Logger
 {
 private:
 	inline static constexpr LogLevel DefaultLevel = LogLevel::Info;
+#if defined WIN32 || defined _WIN32 || defined WIN64 || defined _WIN64
+	inline static constexpr bool ColoringDisabled = true;
+#else
 	inline static const bool ColoringDisabled = ::isatty(STDERR_FILENO) == 0;
+#endif
 	inline static const std::string ContentColor = ColoringDisabled ? "" : "\u001B[0m";
-	inline static const std::string TraceTag = ColoringDisabled ? "[Trace]" : ContentColor + "\u001B[2;37m[Trace]" + ContentColor + " ";
-	inline static const std::string DebugTag = ColoringDisabled ? "[Debug]" : ContentColor + "\u001B[2;93m[Debug]" + ContentColor + " ";
-	inline static const std::string InfoTag = ColoringDisabled ? "[Info]" : ContentColor + "\u001B[32m[Info]" + ContentColor + " ";
-	inline static const std::string WarningTag = ColoringDisabled ? "[Warning]" : ContentColor + "\u001B[33m[Warning]" + ContentColor + " ";
-	inline static const std::string ErrorTag = ColoringDisabled ? "[Error]" : ContentColor + "\u001B[31m[Error]" + ContentColor + " ";
-	inline static const std::string FatalTag = ColoringDisabled ? "[Fatal]" : ContentColor + "\u001B[91m[Fatal]" + ContentColor + " ";
+	inline static const std::string TraceTag = ColoringDisabled ? "[Trace] " : ContentColor + "\u001B[2;37m[Trace]" + ContentColor + " ";
+	inline static const std::string DebugTag = ColoringDisabled ? "[Debug] " : ContentColor + "\u001B[2;93m[Debug]" + ContentColor + " ";
+	inline static const std::string InfoTag = ColoringDisabled ? "[Info] " : ContentColor + "\u001B[32m[Info]" + ContentColor + " ";
+	inline static const std::string WarningTag = ColoringDisabled ? "[Warning] " : ContentColor + "\u001B[33m[Warning]" + ContentColor + " ";
+	inline static const std::string ErrorTag = ColoringDisabled ? "[Error] " : ContentColor + "\u001B[31m[Error]" + ContentColor + " ";
+	inline static const std::string FatalTag = ColoringDisabled ? "[Fatal] " : ContentColor + "\u001B[91m[Fatal]" + ContentColor + " ";
 	
 	LogLevel logLevel = DefaultLevel;
 	
@@ -225,6 +230,10 @@ private:
 	inline static const std::vector<std::string> OutputHmaV93WhitelistOptions{ "oa93w", "/oa93w", "-oa93w", "outputHmaV93Whitelist", "/outputHmaV93Whitelist", "--outputHmaV93Whitelist" };
 	inline static const std::vector<std::string> OutputHmaossV93BlacklistOptions{ "os93b", "/os93b", "-os93b", "outputHmaossV93Blacklist", "/outputHmaossV93Blacklist", "--outputHmaossV93Blacklist" };
 	inline static const std::vector<std::string> OutputHmaossV93WhitelistOptions{ "os93w", "/os93w", "-os93w", "outputHmaossV93Whitelist", "/outputHmaossV93Whitelist", "--outputHmaossV93Whitelist" };
+	inline static const std::vector<std::string> OutputHmaossV94BlacklistOptions{ "os94b", "/os94b", "-os94b", "outputHmaossV94Blacklist", "/outputHmaossV94Blacklist", "--outputHmaossV94Blacklist" };
+	inline static const std::vector<std::string> OutputHmaossV94WhitelistOptions{ "os94w", "/os94w", "-os94w", "outputHmaossV94Whitelist", "/outputHmaossV94Whitelist", "--outputHmaossV94Whitelist" };
+	inline static const std::vector<std::string> OutputHmaossV95BlacklistOptions{ "os95b", "/os95b", "-os95b", "outputHmaossV95Blacklist", "/outputHmaossV95Blacklist", "--outputHmaossV95Blacklist" };
+	inline static const std::vector<std::string> OutputHmaossV95WhitelistOptions{ "os95w", "/os95w", "-os95w", "outputHmaossV95Whitelist", "/outputHmaossV95Whitelist", "--outputHmaossV95Whitelist" };
 	inline static const std::vector<std::string> OutputOhMyKeymintInjectorOptions{ "oi", "/oi", "-oi", "outputOhMyKeymintInjector", "/outputOhMyKeymintInjector", "--outputOhMyKeymintInjector" };
 	inline static const std::vector<std::string> OutputPathTesterOptions{ "op", "/op", "-op", "outputPathTester", "/outputPathTester", "--outputPathTester" };
 	inline static const std::vector<std::string> OutputTEESimulatorConfigurationOptions{ "oc", "/oc", "-oc", "outputTEESimulatorConfiguration", "/outputTEESimulatorConfiguration", "--outputTEESimulatorConfiguration" };
@@ -237,11 +246,10 @@ private:
 	inline static const std::vector<std::string> ApplicationPartitions{ "/data", "/product", "/system", "/system_ext", "/vendor" };
 	inline static const std::vector<std::string> ApplicationDirectoryNames{ "app", "app-private", "priv-app" };
 	inline static constexpr const char* ReportLink = "https://github.com/LRFP-Team/Bypasser/issues";
-	inline static constexpr int Android12APILevel = 31;
 	inline static constexpr const char* TrickyStoreModulePropertyFilePath = "/data/adb/modules/tricky_store/module.prop";
 	inline static constexpr const char* ModuleID = "bypasser";
 	
-	unsigned int flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
+	unsigned int flag = 0 /* 0b 0000 0000 0000 0000 0000 0000 */;
 	std::string inputDatabaseFilePath = DefaultDatabaseFilePath;
 	std::string inputOhMyKeymintInjectorFilePath{};
 	std::string inputTEESimulatorConfigurationFilePath{};
@@ -252,6 +260,10 @@ private:
 	std::string outputHmaV93WhitelistFilePath{};
 	std::string outputHmaossV93BlacklistFilePath{};
 	std::string outputHmaossV93WhitelistFilePath{};
+	std::string outputHmaossV94BlacklistFilePath{};
+	std::string outputHmaossV94WhitelistFilePath{};
+	std::string outputHmaossV95BlacklistFilePath{};
+	std::string outputHmaossV95WhitelistFilePath{};
 	std::string outputOhMyKeymintInjectorFilePath{};
 	std::string outputPathTesterFilePath{};
 	std::string outputTEESimulatorConfigurationFilePath{};
@@ -317,6 +329,10 @@ private:
 		std::cout << "\t" << vector2string(OutputHmaV93WhitelistOptions) << " <path>\t\tSpecify the output HMA v93 whitelist configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputHmaossV93BlacklistOptions) << " <path>\t\tSpecify the output HMA-OSS v93 blacklist configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputHmaossV93WhitelistOptions) << " <path>\t\tSpecify the output HMA-OSS v93 whitelist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV94BlacklistOptions) << " <path>\t\tSpecify the output HMA-OSS v94 blacklist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV94WhitelistOptions) << " <path>\t\tSpecify the output HMA-OSS v94 whitelist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV95BlacklistOptions) << " <path>\t\tSpecify the output HMA-OSS v95 blacklist configuration JSON file path. " << std::endl;
+		std::cout << "\t" << vector2string(OutputHmaossV95WhitelistOptions) << " <path>\t\tSpecify the output HMA-OSS v95 whitelist configuration JSON file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputOhMyKeymintInjectorOptions) << " <path>\t\tSpecify the output OhMyKeymint injector TOML file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputPathTesterOptions) << " <path>\t\tSpecify the output path tester shell script file path. " << std::endl;
 		std::cout << "\t" << vector2string(OutputTEESimulatorConfigurationOptions) << " <path>\t\tSpecify the output TEESimulator configuration JSON file path. " << std::endl;
@@ -633,7 +649,7 @@ private:
 									if (this->checkoutApplication(apkFilePathObject.string(), isPlugin))
 									{
 										++nonDataDirectoryFormSuccessCount;
-										//this->addToDatabase(packageName, isPlugin, unrecordedPluginCount, unrecordedNonPluginCount);
+										//this->addToDatabase(packageName, isPlugin, unrecordedPluginCount, unrecordedNonPluginCount); // intentionally skip non-``/data`` applications
 									}
 									else
 										++nonDataDirectoryFormFailureCount;
@@ -684,7 +700,7 @@ private:
 	}
 	bool checkInputFlags() const
 	{
-		return this->flag & 128/* 0b 0000 0000 0000 1000 0000 */ && this->flag & 64/* 0b 0000 0000 0000 0100 0000 */ && this->flag & 32/* 0b 0000 0000 0000 0010 0000 */ && this->flag & 16/* 0b 0000 0000 0000 0001 0000 */ && this->flag & 8/* 0b 0000 0000 0000 0000 1000 */ && this->flag & 4/* 0b 0000 0000 0000 0000 0100 */ && this->flag & 2/* 0b 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0001 */;
+		return this->flag & 128/* 0b 0000 0000 0000 0000 1000 0000 */ && this->flag & 64/* 0b 0000 0000 0000 0000 0100 0000 */ && this->flag & 32/* 0b 0000 0000 0000 0000 0010 0000 */ && this->flag & 16/* 0b 0000 0000 0000 0000 0001 0000 */ && this->flag & 8/* 0b 0000 0000 0000 0000 0000 1000 */ && this->flag & 4/* 0b 0000 0000 0000 0000 0000 0100 */ && this->flag & 2/* 0b 0000 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0000 0001 */;
 	}
 	static bool handleDirectory(const std::string& filePath)
 	{
@@ -780,9 +796,9 @@ public:
 	{
 		
 	}
-	bool parseArguments(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
+	bool parseArguments(int argc, char* argv[], bool& exitFlag, const bool resetBeforeParsing) // 0b 0000 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0000 0001
 	{
-		this->flag = 0 /* 0b 0000 0000 0000 0000 0000 */;
+		this->flag = 0 /* 0b 0000 0000 0000 0000 0000 0000 */;
 		if (resetBeforeParsing)
 		{
 			this->inputDatabaseFilePath = DefaultDatabaseFilePath;
@@ -795,6 +811,10 @@ public:
 			this->outputHmaV93WhitelistFilePath.clear();
 			this->outputHmaossV93BlacklistFilePath.clear();
 			this->outputHmaossV93WhitelistFilePath.clear();
+			this->outputHmaossV94BlacklistFilePath.clear();
+			this->outputHmaossV94WhitelistFilePath.clear();
+			this->outputHmaossV95BlacklistFilePath.clear();
+			this->outputHmaossV95WhitelistFilePath.clear();
 			this->outputOhMyKeymintInjectorFilePath.clear();
 			this->outputPathTesterFilePath.clear();
 			this->outputTEESimulatorConfigurationFilePath.clear();
@@ -892,6 +912,38 @@ public:
 					missingArgument = true;
 					break;
 				}
+			else if (containsIgnoreCase(OutputHmaossV94BlacklistOptions, argv[i]))
+				if (++i < argc)
+					this->outputHmaossV94BlacklistFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
+			else if (containsIgnoreCase(OutputHmaossV94WhitelistOptions, argv[i]))
+				if (++i < argc)
+					this->outputHmaossV94WhitelistFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
+			else if (containsIgnoreCase(OutputHmaossV95BlacklistOptions, argv[i]))
+				if (++i < argc)
+					this->outputHmaossV95BlacklistFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
+			else if (containsIgnoreCase(OutputHmaossV95WhitelistOptions, argv[i]))
+				if (++i < argc)
+					this->outputHmaossV95WhitelistFilePath = argv[i];
+				else
+				{
+					missingArgument = true;
+					break;
+				}
 			else if (containsIgnoreCase(OutputOhMyKeymintInjectorOptions, argv[i]))
 				if (++i < argc)
 					this->outputOhMyKeymintInjectorFilePath = argv[i];
@@ -958,17 +1010,17 @@ public:
 				return false;
 			else
 			{
-				this->flag = 1/* 0b 0000 0000 0000 0000 0001 */;
+				this->flag = 1/* 0b 0000 0000 0000 0000 0000 0001 */;
 				return true;
 			}
 		}
 	}
-	bool parseArguments(int argc, char* argv[], bool& exitFlag) { return this->parseArguments(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0001
-	bool parseJSON() // 0b 0000 0000 0000 0000 0001 | 0b 0000 0000 0000 0000 0010 -> 0b 0000 0000 0000 0000 0011
+	bool parseArguments(int argc, char* argv[], bool& exitFlag) { return this->parseArguments(argc, argv, exitFlag, true); } // 0b 0000 0000 0000 0000 0000 0000 | 0b 0000 0000 0000 0000 0000 0001 -> 0b 0000 0000 0000 0000 0000 0001
+	bool parseJSON() // 0b 0000 0000 0000 0000 0000 0001 | 0b 0000 0000 0000 0000 0000 0010 -> 0b 0000 0000 0000 0000 0000 0011
 	{
-		if (this->flag & 1/* 0b 0000 0000 0000 0000 0001 */)
+		if (this->flag & 1/* 0b 0000 0000 0000 0000 0000 0001 */)
 		{
-			this->flag &= 1/* 0b 0000 0000 0000 0000 0001 */;
+			this->flag &= 1/* 0b 0000 0000 0000 0000 0000 0001 */;
 			try
 			{
 				std::ifstream inputDatabaseFile(this->inputDatabaseFilePath);
@@ -1230,7 +1282,7 @@ public:
 								this->j["T"] = nlohmann::json::object();
 								this->print("Initialized $T$ as an empty dictionary. ", LogLevel::Warning);
 							}
-							this->flag |= 2/* 0b 0000 0000 0000 0000 0010 */;
+							this->flag |= 2/* 0b 0000 0000 0000 0000 0000 0010 */;
 						}
 						else
 							this->print("The input database JSON file did not contain a dictionary. ", LogLevel::Error);
@@ -1240,7 +1292,7 @@ public:
 						this->print("Failed to parse the content read from the input database JSON file. ", LogLevel::Error);
 					}
 					inputDatabaseFile.close();
-					return this->flag & 2/* 0b 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0001 */;
+					return this->flag & 2/* 0b 0000 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0000 0001 */;
 				}
 				else
 				{
@@ -1260,11 +1312,11 @@ public:
 			return false;
 		}
 	}
-	bool scanApplicationDirectories() // 0b 0000 0000 0000 0000 0011 | 0b 0000 0000 0000 1111 1100 -> 0b 0000 0000 0000 1111 1111
+	bool scanApplicationDirectories() // 0b 0000 0000 0000 0000 0000 0011 | 0b 0000 0000 0000 0000 1111 1100 -> 0b 0000 0000 0000 0000 1111 1111
 	{
-		if (this->flag & 2/* 0b 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0001 */)
+		if (this->flag & 2/* 0b 0000 0000 0000 0000 0000 0010 */ && this->flag & 1/* 0b 0000 0000 0000 0000 0000 0001 */)
 		{
-			this->flag &= 3/* 0b 0000 0000 0000 0000 0011 */;
+			this->flag &= 3/* 0b 0000 0000 0000 0000 0000 0011 */;
 			const size_t applicationPartitionCount = std::min(ApplicationPartitions.size(), static_cast<size_t>(6));
 			if (!(this->j["C"]["_"].contains("L") && this->j["C"]["_"]["L"].is_array()))
 				this->j["C"]["_"]["L"] = nlohmann::json::array();
@@ -1280,7 +1332,7 @@ public:
 						localFlag = false;
 				}
 				if (localFlag)
-					this->flag |= 1 << (i + 2)/* 0b 0000 0000 0000 (?)??? ??00 */;
+					this->flag |= 1 << (i + 2)/* 0b 0000 0000 0000 0000 (?)??? ??00 */;
 			}
 			if (unrecordedPluginCount || unrecordedNonPluginCount)
 				this->print("Found " + std::to_string(unrecordedPluginCount) + " unrecorded plugin(s) ($M$) and " + std::to_string(unrecordedNonPluginCount) + " unrecorded plain application(s) ($C$, $D$, or $M$). You are invited to report the generated configurations to " + escapeString(ReportLink) + ". ", LogLevel::Info);
@@ -1292,14 +1344,14 @@ public:
 				const size_t effectiveHighestBit = applicationPartitionCount + 2;
 				bool localFlag = true;
 				for (; index < effectiveHighestBit; ++index)
-					if (!((this->flag >> index) & 1/* 0b 0000 0000 0000 0000 0001 */))
+					if (!((this->flag >> index) & 1/* 0b 0000 0000 0000 0000 0000 0001 */))
 					{
 						localFlag = false;
 						break;
 					}
 				if (localFlag)
 					for (; index < 8; ++index)
-						this->flag |= 1 << index/* 0b 0000 0000 0000 ???? ??00 */;
+						this->flag |= 1 << index/* 0b 0000 0000 0000 0000 ???? ??00 */;
 			}
 			return this->checkInputFlags();
 		}
@@ -1309,15 +1361,15 @@ public:
 			return false;
 		}
 	}
-	bool generateHMAConfigurations() // 0b 00?? ???? 0000 1111 1111 | 0b 0000 0000 1111 0000 0000 -> 0b 00?? ???? 1111 1111 1111
+	bool generateHMAConfigurations() // 0b ???? ???? ???? 0000 1111 1111 | 0b 0000 0000 0000 1111 0000 0000 -> 0b ???? ???? ???? 1111 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
 			if (this->outputHmaV92WhitelistFilePath.empty() && this->outputHmaV92BlacklistFilePath.empty() && this->outputHmaV93WhitelistFilePath.empty() && this->outputHmaV93BlacklistFilePath.empty())
-				this->flag |= 3840/* 0b 0000 0000 1111 0000 0000 */;
+				this->flag |= 3840/* 0b 0000 0000 0000 1111 0000 0000 */;
 			else
 			{
-				this->flag &= 1044735/* 0b 1111 1111 0000 1111 1111 */;
+				this->flag &= 16773375/* 0b 1111 1111 1111 0000 1111 1111 */;
 				
 				/* hmaConfiguration */
 				nlohmann::ordered_json hmaConfiguration{};
@@ -1360,11 +1412,10 @@ public:
 				hmaConfiguration["templates"]["BlacklistM"]["appList"] = nlohmann::ordered_json::array();
 				for (const nlohmann::json& value : this->j["M"])
 					hmaConfiguration["templates"]["BlacklistM"]["appList"].push_back(value.get<std::string>());
-				const bool processingN = android_get_device_api_level() >= Android12APILevel;
 				
 				/* hmaV92WhitelistConfiguration */
 				if (this->outputHmaV92WhitelistFilePath.empty() && this->outputHmaV93WhitelistFilePath.empty())
-					this->flag |= 1280/* 0b 0000 0000 0101 0000 0000 */;
+					this->flag |= 1280/* 0b 0000 0000 0000 0101 0000 0000 */;
 				else
 				{
 					nlohmann::ordered_json hmaV92WhitelistConfiguration(hmaConfiguration);
@@ -1406,54 +1457,53 @@ public:
 						hmaV92WhitelistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
 						hmaV92WhitelistConfiguration["scope"][packageName]["extraAppList"].push_back(packageName);
 					}
-					if (processingN)
-						for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
-							if (hmaV92WhitelistConfiguration["scope"].contains(outerEntryIt.key()))
-								for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
+					for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
+						if (hmaV92WhitelistConfiguration["scope"].contains(outerEntryIt.key()))
+							for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
+							{
+								if (innerEntryIt.value().get<bool>()) // add to the ``extraAppList`` if it is not in any of the templates applied
 								{
-									if (innerEntryIt.value().get<bool>()) // add to the ``extraAppList`` if it is not in any of the templates applied
-									{
-										bool addingFlag = std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
-										if (addingFlag)
-											for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
-											{
-												const std::string templateName = value.get<std::string>();
-												if (hmaV92WhitelistConfiguration["templates"].contains(templateName) && hmaV92WhitelistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92WhitelistConfiguration["templates"][templateName].contains("appList") && hmaV92WhitelistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend())
-												{
-													addingFlag = false;
-													break;
-												}
-											}
-										if (addingFlag)
-											hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
-									}
-									else // Search for all the whitelist-type template where the package name is located from the applied template list and unzip the templates to "extraAppList" without the package name
-										for (nlohmann::ordered_json::iterator templateArrayIt = hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].begin(); templateArrayIt != hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].end(); )
+									bool addingFlag = std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
+									if (addingFlag)
+										for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
 										{
-											const std::string templateName = templateArrayIt.value().get<std::string>();
+											const std::string templateName = value.get<std::string>();
 											if (hmaV92WhitelistConfiguration["templates"].contains(templateName) && hmaV92WhitelistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92WhitelistConfiguration["templates"][templateName].contains("appList") && hmaV92WhitelistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend())
 											{
-												for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["templates"][templateName]["appList"])
-												{
-													const std::string packageName = value.get<std::string>();
-													if (std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
-														hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
-												}
-												templateArrayIt = hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
+												addingFlag = false;
+												break;
 											}
-											else
-												++templateArrayIt;
-											std::sort(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
-											if (std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
-												hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].erase(std::remove(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end(), innerEntryIt.key()), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
 										}
+									if (addingFlag)
+										hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
 								}
+								else // Search for all the whitelist-type template where the package name is located from the applied template list and unzip the templates to "extraAppList" without the package name
+									for (nlohmann::ordered_json::iterator templateArrayIt = hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].begin(); templateArrayIt != hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].end(); )
+									{
+										const std::string templateName = templateArrayIt.value().get<std::string>();
+										if (hmaV92WhitelistConfiguration["templates"].contains(templateName) && hmaV92WhitelistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && hmaV92WhitelistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92WhitelistConfiguration["templates"][templateName].contains("appList") && hmaV92WhitelistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["templates"][templateName]["appList"].cend())
+										{
+											for (const nlohmann::ordered_json& value : hmaV92WhitelistConfiguration["templates"][templateName]["appList"])
+											{
+												const std::string packageName = value.get<std::string>();
+												if (std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
+													hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
+											}
+											templateArrayIt = hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
+										}
+										else
+											++templateArrayIt;
+										std::sort(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
+										if (std::find(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) != hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
+											hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].erase(std::remove(hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end(), innerEntryIt.key()), hmaV92WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
+									}
+							}
 					if (this->outputHmaV92WhitelistFilePath.empty())
-						this->flag |= 256/* 0b 0000 0000 0001 0000 0000 */;
+						this->flag |= 256/* 0b 0000 0000 0000 0001 0000 0000 */;
 					else if ("." == this->outputHmaV92WhitelistFilePath)
 					{
 						std::cout << hmaV92WhitelistConfiguration.dump() << std::endl;
-						this->flag |= 256/* 0b 0000 0000 0001 0000 0000 */;
+						this->flag |= 256/* 0b 0000 0000 0000 0001 0000 0000 */;
 					}
 					else if (handleDirectory(this->outputHmaV92WhitelistFilePath))
 						try
@@ -1463,7 +1513,7 @@ public:
 							{
 								outputHmaV92WhitelistFile << hmaV92WhitelistConfiguration.dump();
 								outputHmaV92WhitelistFile.close();
-								this->flag |= 256/* 0b 0000 0000 0001 0000 0000 */;
+								this->flag |= 256/* 0b 0000 0000 0000 0001 0000 0000 */;
 							}
 							else
 								this->print("Failed to open the output HMA v92 whitelist configuration JSON file. ", LogLevel::Error);
@@ -1477,7 +1527,7 @@ public:
 					
 					/* hmaV93WhitelistConfiguration */
 					if (this->outputHmaV93WhitelistFilePath.empty())
-						this->flag |= 1024/* 0b 0000 0000 0100 0000 0000 */;
+						this->flag |= 1024/* 0b 0000 0000 0000 0100 0000 0000 */;
 					else
 					{
 						nlohmann::ordered_json hmaV93WhitelistConfiguration(hmaV92WhitelistConfiguration);
@@ -1494,7 +1544,7 @@ public:
 						if ("." == this->outputHmaV93WhitelistFilePath)
 						{
 							std::cout << hmaV93WhitelistConfiguration.dump() << std::endl;
-							this->flag |= 1024/* 0b 0000 0000 0100 0000 0000 */;
+							this->flag |= 1024/* 0b 0000 0000 0000 0100 0000 0000 */;
 						}
 						else if (handleDirectory(this->outputHmaV93WhitelistFilePath))
 							try
@@ -1504,7 +1554,7 @@ public:
 								{
 									outputHmaV93WhitelistFile << hmaV93WhitelistConfiguration.dump();
 									outputHmaV93WhitelistFile.close();
-									this->flag |= 1024/* 0b 0000 0000 0100 0000 0000 */;
+									this->flag |= 1024/* 0b 0000 0000 0000 0100 0000 0000 */;
 								}
 								else
 									this->print("Failed to open the output HMA v93 whitelist configuration JSON file. ", LogLevel::Error);
@@ -1520,7 +1570,7 @@ public:
 				
 				/* hmaV92BlacklistConfiguration */
 				if (this->outputHmaV92BlacklistFilePath.empty() && this->outputHmaV93BlacklistFilePath.empty())
-					this->flag |= 2560/* 0b 0000 0000 1010 0000 0000 */;
+					this->flag |= 2560/* 0b 0000 0000 0000 1010 0000 0000 */;
 				else
 				{
 					nlohmann::ordered_json hmaV92BlacklistConfiguration(hmaConfiguration);
@@ -1567,54 +1617,53 @@ public:
 								hmaV92BlacklistConfiguration["scope"][outerPackageName]["extraAppList"].push_back(innerPackageName);
 						}
 					}
-					if (processingN)
-						for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
-							if (hmaV92BlacklistConfiguration["scope"].contains(outerEntryIt.key()))
-								for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
-								{
-									if (innerEntryIt.value().get<bool>()) // Search for all the blacklist-type templates where the package name is located from the applied template list and unzip the templates to "extraAppList" without the package name
-										for (nlohmann::ordered_json::iterator templateArrayIt = hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].begin(); templateArrayIt != hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].end(); )
+					for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
+						if (hmaV92BlacklistConfiguration["scope"].contains(outerEntryIt.key()))
+							for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
+							{
+								if (innerEntryIt.value().get<bool>()) // Search for all the blacklist-type templates where the package name is located from the applied template list and unzip the templates to "extraAppList" without the package name
+									for (nlohmann::ordered_json::iterator templateArrayIt = hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].begin(); templateArrayIt != hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].end(); )
+									{
+										const std::string templateName = templateArrayIt.value().get<std::string>();
+										if (hmaV92BlacklistConfiguration["templates"].contains(templateName) && hmaV92BlacklistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && !hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92BlacklistConfiguration["templates"][templateName].contains("appList") && hmaV92BlacklistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend())
 										{
-											const std::string templateName = templateArrayIt.value().get<std::string>();
+											for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["templates"][templateName]["appList"])
+											{
+												const std::string packageName = value.get<std::string>();
+												if (std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
+													hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
+											}
+											templateArrayIt = hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
+										}
+										else
+											++templateArrayIt;
+										std::sort(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
+										if (std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
+											hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].erase(std::remove(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end(), innerEntryIt.key()), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
+									}
+								else // add to the ``extraAppList`` if it is not in any of the templates applied
+								{
+									bool addingFlag = std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
+									if (addingFlag)
+										for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
+										{
+											const std::string templateName = value.get<std::string>();
 											if (hmaV92BlacklistConfiguration["templates"].contains(templateName) && hmaV92BlacklistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && !hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92BlacklistConfiguration["templates"][templateName].contains("appList") && hmaV92BlacklistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend())
 											{
-												for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["templates"][templateName]["appList"])
-												{
-													const std::string packageName = value.get<std::string>();
-													if (std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), packageName) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
-														hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(packageName);
-												}
-												templateArrayIt = hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"].erase(templateArrayIt);
+												addingFlag = false;
+												break;
 											}
-											else
-												++templateArrayIt;
-											std::sort(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
-											if (std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend())
-												hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].erase(std::remove(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end(), innerEntryIt.key()), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
 										}
-									else // add to the ``extraAppList`` if it is not in any of the templates applied
-									{
-										bool addingFlag = std::find(hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cbegin(), hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend(), innerEntryIt.key()) == hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].cend();
-										if (addingFlag)
-											for (const nlohmann::ordered_json& value : hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["applyTemplates"])
-											{
-												const std::string templateName = value.get<std::string>();
-												if (hmaV92BlacklistConfiguration["templates"].contains(templateName) && hmaV92BlacklistConfiguration["templates"][templateName].contains("isWhitelist") && hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].is_boolean() && !hmaV92BlacklistConfiguration["templates"][templateName]["isWhitelist"].get<bool>() && hmaV92BlacklistConfiguration["templates"][templateName].contains("appList") && hmaV92BlacklistConfiguration["templates"][templateName]["appList"].is_array() && std::find(hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cbegin(), hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend(), innerEntryIt.key()) != hmaV92BlacklistConfiguration["templates"][templateName]["appList"].cend())
-												{
-													addingFlag = false;
-													break;
-												}
-											}
-										if (addingFlag)
-											hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
-									}
+									if (addingFlag)
+										hmaV92BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
 								}
+							}
 					if (this->outputHmaV92BlacklistFilePath.empty())
-						this->flag |= 512/* 0b 0000 0000 0010 0000 0000 */;
+						this->flag |= 512/* 0b 0000 0000 0000 0010 0000 0000 */;
 					else if ("." == this->outputHmaV92BlacklistFilePath)
 					{
 						std::cout << hmaV92BlacklistConfiguration.dump() << std::endl;
-						this->flag |= 512/* 0b 0000 0000 0010 0000 0000 */;
+						this->flag |= 512/* 0b 0000 0000 0000 0010 0000 0000 */;
 					}
 					else if (handleDirectory(this->outputHmaV92BlacklistFilePath))
 						try
@@ -1624,7 +1673,7 @@ public:
 							{
 								outputHmaV92BlacklistFile << hmaV92BlacklistConfiguration.dump();
 								outputHmaV92BlacklistFile.close();
-								this->flag |= 512/* 0b 0000 0000 0010 0000 0000 */;
+								this->flag |= 512/* 0b 0000 0000 0000 0010 0000 0000 */;
 							}
 							else
 								this->print("Failed to open the output HMA v92 blacklist configuration JSON file. ", LogLevel::Error);
@@ -1638,7 +1687,7 @@ public:
 					
 					/* hmaV93BlacklistConfiguration */
 					if (this->outputHmaV93BlacklistFilePath.empty())
-						this->flag |= 2048/* 0b 0000 0000 1000 0000 0000 */;
+						this->flag |= 2048/* 0b 0000 0000 0000 1000 0000 0000 */;
 					else
 					{
 						nlohmann::ordered_json hmaV93BlacklistConfiguration(hmaV92BlacklistConfiguration);
@@ -1655,7 +1704,7 @@ public:
 						if ("." == this->outputHmaV93BlacklistFilePath)
 						{
 							std::cout << hmaV93BlacklistConfiguration.dump() << std::endl;
-							this->flag |= 2048/* 0b 0000 0000 1000 0000 0000 */;
+							this->flag |= 2048/* 0b 0000 0000 0000 1000 0000 0000 */;
 						}
 						else if (handleDirectory(this->outputHmaV93BlacklistFilePath))
 							try
@@ -1665,7 +1714,7 @@ public:
 								{
 									outputHmaV93BlacklistFile << hmaV93BlacklistConfiguration.dump();
 									outputHmaV93BlacklistFile.close();
-									this->flag |= 2048/* 0b 0000 0000 1000 0000 0000 */;
+									this->flag |= 2048/* 0b 0000 0000 0000 1000 0000 0000 */;
 								}
 								else
 									this->print("Failed to open the output HMA v93 blacklist configuration JSON file. ", LogLevel::Error);
@@ -1679,7 +1728,7 @@ public:
 					}
 				}
 			}
-			return this->flag & 2048/* 0b 0000 0000 1000 0000 0000 */ && this->flag & 1024/* 0b 0000 0000 0100 0000 0000 */ && this->flag & 512/* 0b 0000 0000 0010 0000 0000 */ && this->flag & 256/* 0b 0000 0000 0001 0000 0000 */ && this->checkInputFlags();
+			return this->flag & 2048/* 0b 0000 0000 0000 1000 0000 0000 */ && this->flag & 1024/* 0b 0000 0000 0000 0100 0000 0000 */ && this->flag & 512/* 0b 0000 0000 0000 0010 0000 0000 */ && this->flag & 256/* 0b 0000 0000 0000 0001 0000 0000 */ && this->checkInputFlags();
 		}
 		else
 		{
@@ -1687,299 +1736,257 @@ public:
 			return false;
 		}
 	}
-	bool generateHMAOSSConfigurations() // 0b 00?? ??00 ???? 1111 1111 | 0b 0000 0011 0000 0000 0000 -> 0b 00?? ??11 ???? 1111 1111
+	bool generateHMAOSSConfigurations() // 0b ???? ??00 0000 ???? 1111 1111 | 0b 0000 0011 1111 0000 0000 0000 -> 0b ???? ??11 1111 ???? 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
-			if (this->outputHmaossV93WhitelistFilePath.empty() && this->outputHmaossV93BlacklistFilePath.empty())
-				this->flag |= 12288/* 0b 0000 0011 0000 0000 0000 */;
+			if (
+				this->outputHmaossV93WhitelistFilePath.empty() && this->outputHmaossV93BlacklistFilePath.empty()
+				&& this->outputHmaossV94WhitelistFilePath.empty() && this->outputHmaossV94BlacklistFilePath.empty()
+				&& this->outputHmaossV95WhitelistFilePath.empty() && this->outputHmaossV95BlacklistFilePath.empty()
+			)
+				this->flag |= 258048/* 0b 0000 0011 1111 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 1036287/* 0b 1111 1100 1111 1111 1111 */;
+				this->flag &= 16519167/* 0b 1111 1100 0000 1111 1111 1111 */;
 				
-				/* hmaossConfiguration */
-				nlohmann::ordered_json hmaossConfiguration{};
-				hmaossConfiguration["configVersion"] = 93;
-				hmaossConfiguration["detailLog"] = true;
-				hmaossConfiguration["errorOnlyLog"] = false;
-				hmaossConfiguration["maxLogSize"] = 1024;
-				hmaossConfiguration["forceMountData"] = true;
-				hmaossConfiguration["disableActivityLaunchProtection"] = false;
-				hmaossConfiguration["altAppDataIsolation"] = true;
-				hmaossConfiguration["altVoldAppDataIsolation"] = false;
-				hmaossConfiguration["skipSystemAppDataIsolation"] = true;
-				hmaossConfiguration["packageQueryWorkaround"] = false;
-				hmaossConfiguration["enableInternet"] = 2;
-				hmaossConfiguration["templates"] = nlohmann::ordered_json::object();
-				hmaossConfiguration["templates"]["WhitelistC"] = nlohmann::ordered_json::object();
-				hmaossConfiguration["templates"]["WhitelistC"]["isWhitelist"] = true;
-				hmaossConfiguration["templates"]["WhitelistC"]["appList"] = nlohmann::ordered_json::array();
+				/* templates */
+				nlohmann::ordered_json hmaossTemplates = nlohmann::ordered_json::object();
+				hmaossTemplates["WhitelistC"] = nlohmann::ordered_json::object();
+				hmaossTemplates["WhitelistC"]["isWhitelist"] = true;
+				hmaossTemplates["WhitelistC"]["appList"] = nlohmann::ordered_json::array();
 				for (const nlohmann::json& value : this->j["C"][""])
-					hmaossConfiguration["templates"]["WhitelistC"]["appList"].push_back(value.get<std::string>());
+					hmaossTemplates["WhitelistC"]["appList"].push_back(value.get<std::string>());
 				for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
 				{
 					const std::string whitelistName = "WhitelistC" + entryIt.key();
-					hmaossConfiguration["templates"][whitelistName] = nlohmann::ordered_json::object();
-					hmaossConfiguration["templates"][whitelistName]["isWhitelist"] = true;
-					hmaossConfiguration["templates"][whitelistName]["appList"] = nlohmann::ordered_json::array();
+					hmaossTemplates[whitelistName] = nlohmann::ordered_json::object();
+					hmaossTemplates[whitelistName]["isWhitelist"] = true;
+					hmaossTemplates[whitelistName]["appList"] = nlohmann::ordered_json::array();
 					for (const nlohmann::json& value : entryIt.value())
-						hmaossConfiguration["templates"][whitelistName]["appList"].push_back(value.get<std::string>());
+						hmaossTemplates[whitelistName]["appList"].push_back(value.get<std::string>());
 				}
 				for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
 				{
 					const std::string blacklistName = "BlacklistC" + entryIt.key();
-					hmaossConfiguration["templates"][blacklistName] = nlohmann::ordered_json::object();
-					hmaossConfiguration["templates"][blacklistName]["isWhitelist"] = false;
-					hmaossConfiguration["templates"][blacklistName]["appList"] = nlohmann::ordered_json::array();
+					hmaossTemplates[blacklistName] = nlohmann::ordered_json::object();
+					hmaossTemplates[blacklistName]["isWhitelist"] = false;
+					hmaossTemplates[blacklistName]["appList"] = nlohmann::ordered_json::array();
 					for (const nlohmann::json& value : entryIt.value())
-						hmaossConfiguration["templates"][blacklistName]["appList"].push_back(value.get<std::string>());
+						hmaossTemplates[blacklistName]["appList"].push_back(value.get<std::string>());
 				}
-				hmaossConfiguration["templates"]["BlacklistD"] = nlohmann::ordered_json::object();
-				hmaossConfiguration["templates"]["BlacklistD"]["isWhitelist"] = false;
-				hmaossConfiguration["templates"]["BlacklistD"]["appList"] = nlohmann::ordered_json::array();
+				hmaossTemplates["BlacklistD"] = nlohmann::ordered_json::object();
+				hmaossTemplates["BlacklistD"]["isWhitelist"] = false;
+				hmaossTemplates["BlacklistD"]["appList"] = nlohmann::ordered_json::array();
 				for (const nlohmann::json& value : this->j["D"])
-					hmaossConfiguration["templates"]["BlacklistD"]["appList"].push_back(value.get<std::string>());
-				hmaossConfiguration["templates"]["BlacklistM"] = nlohmann::ordered_json::object();
-				hmaossConfiguration["templates"]["BlacklistM"]["isWhitelist"] = false;
-				hmaossConfiguration["templates"]["BlacklistM"]["appList"] = nlohmann::ordered_json::array();
+					hmaossTemplates["BlacklistD"]["appList"].push_back(value.get<std::string>());
+				hmaossTemplates["BlacklistM"] = nlohmann::ordered_json::object();
+				hmaossTemplates["BlacklistM"]["isWhitelist"] = false;
+				hmaossTemplates["BlacklistM"]["appList"] = nlohmann::ordered_json::array();
 				for (const nlohmann::json& value : this->j["M"])
-					hmaossConfiguration["templates"]["BlacklistM"]["appList"].push_back(value.get<std::string>());
-				const bool processingN = android_get_device_api_level() >= Android12APILevel;
+					hmaossTemplates["BlacklistM"]["appList"].push_back(value.get<std::string>());
 				
-				/* hmaossV93WhitelistConfiguration */
-				if (this->outputHmaossV93WhitelistFilePath.empty())
-					this->flag |= 4096/* 0b 0000 0001 0000 0000 0000 */;
-				else
-				{
-					nlohmann::ordered_json hmaossV93WhitelistConfiguration(hmaossConfiguration);
-					hmaossV93WhitelistConfiguration["scope"] = nlohmann::json::object();
-					for (const nlohmann::json& value : this->j["C"][""])
-					{
-						const std::string packageName = value.get<std::string>();
-						hmaossV93WhitelistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["useWhitelist"] = true;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeSystemApps"] = true;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC");
-						for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC" + entryIt.key());
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
-					}
-					for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
-						for (const nlohmann::json& value : entryIt.value())
-						{
-							const std::string packageName = value.get<std::string>();
-							hmaossV93WhitelistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["useWhitelist"] = true;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["excludeSystemApps"] = true;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-							hmaossV93WhitelistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC");
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC" + entryIt.key());
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-							hmaossV93WhitelistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
-						}
-					for (const nlohmann::json& value : this->j["D"])
-					{
-						const std::string packageName = value.get<std::string>();
-						hmaossV93WhitelistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["useWhitelist"] = true;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeSystemApps"] = true;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-						hmaossV93WhitelistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC");
-						for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
-							hmaossV93WhitelistConfiguration["scope"][packageName]["applyTemplates"].push_back("WhitelistC" + entryIt.key());
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-						hmaossV93WhitelistConfiguration["scope"][packageName]["extraAppList"].push_back(packageName);
-						hmaossV93WhitelistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
-					}
-					if (processingN)
-						for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
-							if (hmaossV93WhitelistConfiguration["scope"].contains(outerEntryIt.key()))
-								for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
-								{
-									if (innerEntryIt.value().get<bool>())
-									{
-										hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
-										std::sort(hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
-									}
-									else
-									{
-										hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].push_back(innerEntryIt.key());
-										std::sort(hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].begin(), hmaossV93WhitelistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].end());
-									}
-								}
-					if ("." == this->outputHmaossV93WhitelistFilePath)
-					{
-						std::cout << hmaossV93WhitelistConfiguration.dump() << std::endl;
-						this->flag |= 4096/* 0b 0000 0001 0000 0000 0000 */;
-					}
-					else if (handleDirectory(this->outputHmaossV93WhitelistFilePath))
-						try
-						{
-							std::ofstream outputHmaossV93WhitelistFile(this->outputHmaossV93WhitelistFilePath);
-							if (outputHmaossV93WhitelistFile.is_open())
-							{
-								outputHmaossV93WhitelistFile << hmaossV93WhitelistConfiguration.dump();
-								outputHmaossV93WhitelistFile.close();
-								this->flag |= 4096/* 0b 0000 0001 0000 0000 0000 */;
-							}
-							else
-								this->print("Failed to open the output whitelist v93 configuration JSON file. ", LogLevel::Error);
-						}
-						catch (...)
-						{
-							this->print("Failed to generate the output whitelist v93 configuration JSON file. ", LogLevel::Error);
-						}
-					else
-						this->print("Failed to handle the parent directory for the output whitelist v93 configuration JSON file. ", LogLevel::Error);
-				}
+				/* hmaossV93BaseConfiguration */
+				nlohmann::ordered_json hmaossV93BaseConfiguration{};
+				hmaossV93BaseConfiguration["configVersion"] = 93;
+				hmaossV93BaseConfiguration["detailLog"] = true;
+				hmaossV93BaseConfiguration["errorOnlyLog"] = false;
+				hmaossV93BaseConfiguration["maxLogSize"] = 1024;
+				hmaossV93BaseConfiguration["forceMountData"] = true;
+				hmaossV93BaseConfiguration["disableActivityLaunchProtection"] = false;
+				hmaossV93BaseConfiguration["altAppDataIsolation"] = true;
+				hmaossV93BaseConfiguration["altVoldAppDataIsolation"] = false;
+				hmaossV93BaseConfiguration["skipSystemAppDataIsolation"] = true;
+				hmaossV93BaseConfiguration["packageQueryWorkaround"] = false;
+				hmaossV93BaseConfiguration["enableInternet"] = 2;
+				hmaossV93BaseConfiguration["templates"] = hmaossTemplates;
 				
-				/* hmaossV93BlacklistConfiguration */
-				if (this->outputHmaossV93BlacklistFilePath.empty())
-					this->flag |= 8192/* 0b 0000 0010 0000 0000 0000 */;
-				else
+				/* hmaossV94BaseConfiguration */
+				nlohmann::ordered_json hmaossV94BaseConfiguration{};
+				hmaossV94BaseConfiguration["configVersion"] = 94;
+				hmaossV94BaseConfiguration["detailLog"] = true;
+				hmaossV94BaseConfiguration["errorOnlyLog"] = false;
+				hmaossV94BaseConfiguration["maxLogSize"] = 1024;
+				hmaossV94BaseConfiguration["forceMountData"] = true;
+				hmaossV94BaseConfiguration["disableActivityLaunchProtection"] = false;
+				hmaossV94BaseConfiguration["altAppDataIsolation"] = true;
+				hmaossV94BaseConfiguration["altVoldAppDataIsolation"] = false;
+				hmaossV94BaseConfiguration["skipSystemAppDataIsolation"] = true;
+				hmaossV94BaseConfiguration["defaultConfig"] = nullptr;
+				hmaossV94BaseConfiguration["ignoredPackagesForPresets"] = nlohmann::ordered_json::array();
+				hmaossV94BaseConfiguration["templates"] = hmaossTemplates;
+				hmaossV94BaseConfiguration["settingsTemplates"] = nlohmann::ordered_json::object();
+				hmaossV94BaseConfiguration["disabledHooks"] = nlohmann::ordered_json::array();
+				
+				/* hmaossV95BaseConfiguration */
+				nlohmann::ordered_json hmaossV95BaseConfiguration(hmaossV94BaseConfiguration);
+				hmaossV95BaseConfiguration["configVersion"] = 95;
+				
+				const auto buildScopeEntry = [](const bool useWhitelist, const bool includeExtraSettings) -> nlohmann::ordered_json
 				{
-					nlohmann::ordered_json hmaossV93BlacklistConfiguration(hmaossConfiguration);
-					hmaossV93BlacklistConfiguration["scope"] = nlohmann::json::object();
-					for (const nlohmann::json& value : this->j["C"][""])
+					nlohmann::ordered_json entry = nlohmann::ordered_json::object();
+					entry["useWhitelist"] = useWhitelist;
+					entry["excludeSystemApps"] = useWhitelist;
+					entry["hideInstallationSource"] = false;
+					entry["hideSystemInstallationSource"] = false;
+					entry["excludeTargetInstallationSource"] = false;
+					entry["invertActivityLaunchProtection"] = false;
+					entry["excludeVoldIsolation"] = false;
+					entry["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
+					entry["applyTemplates"] = nlohmann::ordered_json::array();
+					entry["applyPresets"] = nlohmann::ordered_json::array();
+					entry["applySettingTemplates"] = nlohmann::ordered_json::array();
+					entry["applySettingsPresets"] = nlohmann::ordered_json::array();
+					if (includeExtraSettings)
 					{
-						const std::string packageName = value.get<std::string>();
-						hmaossV93BlacklistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["useWhitelist"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeSystemApps"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistD");
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistM");
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
+						entry["extraSettings"] = nlohmann::ordered_json::object();
+						entry["extraSettings"]["settingsList"] = nlohmann::ordered_json::array();
 					}
-					for (nlohmann::json::const_iterator outerEntryIt = this->j["C"]["_"].cbegin(); outerEntryIt != this->j["C"]["_"].cend(); ++outerEntryIt)
-						for (const nlohmann::json& value : outerEntryIt.value())
-						{
-							const std::string packageName = value.get<std::string>();
-							hmaossV93BlacklistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["useWhitelist"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["excludeSystemApps"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-							hmaossV93BlacklistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-							for (nlohmann::json::const_iterator innerEntryIt = this->j["C"]["_"].cbegin(); innerEntryIt != this->j["C"]["_"].cend(); ++innerEntryIt)
-								if (innerEntryIt != outerEntryIt)
-									hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistC" + innerEntryIt.key());
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistD");
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistM");
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-							hmaossV93BlacklistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
-						}
-					for (const nlohmann::json& value : this->j["D"])
-					{
-						const std::string packageName = value.get<std::string>();
-						hmaossV93BlacklistConfiguration["scope"][packageName] = nlohmann::ordered_json::object();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["useWhitelist"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeSystemApps"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["hideInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["hideSystemInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeTargetInstallationSource"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["invertActivityLaunchProtection"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["excludeVoldIsolation"] = false;
-						hmaossV93BlacklistConfiguration["scope"][packageName]["restrictedZygotePermissions"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistD");
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyTemplates"].push_back("BlacklistM");
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applyPresets"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingTemplates"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["applySettingsPresets"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["extraAppList"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["extraOppositeAppList"] = nlohmann::ordered_json::array();
-						hmaossV93BlacklistConfiguration["scope"][packageName]["extraOppositeAppList"].push_back(packageName);
-					}
-					if (processingN)
-						for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
-							if (hmaossV93BlacklistConfiguration["scope"].contains(outerEntryIt.key()))
-								for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
-								{
-									if (innerEntryIt.value().get<bool>())
-									{
-										hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].push_back(innerEntryIt.key());
-										std::sort(hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].begin(), hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraOppositeAppList"].end()); 
-									}
-									else
-									{
-										hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
-										std::sort(hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].begin(), hmaossV93BlacklistConfiguration["scope"][outerEntryIt.key()]["extraAppList"].end());
-									}
-								}
-					if ("." == this->outputHmaossV93BlacklistFilePath)
-					{
-						std::cout << hmaossV93BlacklistConfiguration.dump() << std::endl;
-						this->flag |= 8192/* 0b 0000 0010 0000 0000 0000 */;
-					}
-					else if (handleDirectory(this->outputHmaossV93BlacklistFilePath))
-						try
-						{
-							std::ofstream outputHmaossV93BlacklistFile(this->outputHmaossV93BlacklistFilePath);
-							if (outputHmaossV93BlacklistFile.is_open())
-							{
-								outputHmaossV93BlacklistFile << hmaossV93BlacklistConfiguration.dump();
-								outputHmaossV93BlacklistFile.close();
-								this->flag |= 8192/* 0b 0000 0010 0000 0000 0000 */;
-							}
-							else
-								this->print("Failed to open the output blacklist configuration JSON file. ", LogLevel::Error);
-						}
-						catch (...)
-						{
-							this->print("Failed to generate the output blacklist configuration JSON file. ", LogLevel::Error);
-						}
+					entry["extraAppList"] = nlohmann::ordered_json::array();
+					entry["extraOppositeAppList"] = nlohmann::ordered_json::array();
+					return entry;
+				};
+				const auto writeConfiguration = [&](const nlohmann::ordered_json& baseConfiguration, const std::string& outputFilePath, const bool useWhitelist, const bool includeExtraSettings, const unsigned int successBit, const std::string& label) -> void
+				{
+					if (outputFilePath.empty())
+						this->flag |= successBit;
 					else
-						this->print("Failed to handle the parent directory for the output blacklist configuration JSON file. ", LogLevel::Error);
-				}
+					{
+						nlohmann::ordered_json configuration(baseConfiguration);
+						configuration["scope"] = nlohmann::json::object();
+						if (useWhitelist)
+						{
+							for (const nlohmann::json& value : this->j["C"][""])
+							{
+								const std::string packageName = value.get<std::string>();
+								nlohmann::ordered_json entry = buildScopeEntry(true, includeExtraSettings);
+								entry["applyTemplates"].push_back("WhitelistC");
+								for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
+									entry["applyTemplates"].push_back("WhitelistC" + entryIt.key());
+								configuration["scope"][packageName] = std::move(entry);
+							}
+							for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
+								for (const nlohmann::json& value : entryIt.value())
+								{
+									const std::string packageName = value.get<std::string>();
+									nlohmann::ordered_json entry = buildScopeEntry(true, includeExtraSettings);
+									entry["applyTemplates"].push_back("WhitelistC");
+									entry["applyTemplates"].push_back("WhitelistC" + entryIt.key());
+									configuration["scope"][packageName] = std::move(entry);
+								}
+							for (const nlohmann::json& value : this->j["D"])
+							{
+								const std::string packageName = value.get<std::string>();
+								nlohmann::ordered_json entry = buildScopeEntry(true, includeExtraSettings);
+								entry["applyTemplates"].push_back("WhitelistC");
+								for (nlohmann::json::const_iterator entryIt = this->j["C"]["_"].cbegin(); entryIt != this->j["C"]["_"].cend(); ++entryIt)
+									entry["applyTemplates"].push_back("WhitelistC" + entryIt.key());
+								entry["extraAppList"].push_back(packageName);
+								configuration["scope"][packageName] = std::move(entry);
+							}
+							for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
+								if (configuration["scope"].contains(outerEntryIt.key()))
+									for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
+									{
+										if (innerEntryIt.value().get<bool>())
+										{
+											configuration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
+											std::sort(configuration["scope"][outerEntryIt.key()]["extraAppList"].begin(), configuration["scope"][outerEntryIt.key()]["extraAppList"].end());
+										}
+										else
+										{
+											configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].push_back(innerEntryIt.key());
+											std::sort(configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].begin(), configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].end());
+										}
+									}
+						}
+						else
+						{
+							for (const nlohmann::json& value : this->j["C"][""])
+							{
+								const std::string packageName = value.get<std::string>();
+								nlohmann::ordered_json entry = buildScopeEntry(false, includeExtraSettings);
+								entry["applyTemplates"].push_back("BlacklistD");
+								entry["applyTemplates"].push_back("BlacklistM");
+								configuration["scope"][packageName] = std::move(entry);
+							}
+							for (nlohmann::json::const_iterator outerEntryIt = this->j["C"]["_"].cbegin(); outerEntryIt != this->j["C"]["_"].cend(); ++outerEntryIt)
+								for (const nlohmann::json& value : outerEntryIt.value())
+								{
+									const std::string packageName = value.get<std::string>();
+									nlohmann::ordered_json entry = buildScopeEntry(false, includeExtraSettings);
+									for (nlohmann::json::const_iterator innerEntryIt = this->j["C"]["_"].cbegin(); innerEntryIt != this->j["C"]["_"].cend(); ++innerEntryIt)
+										if (innerEntryIt != outerEntryIt)
+											entry["applyTemplates"].push_back("BlacklistC" + innerEntryIt.key());
+									entry["applyTemplates"].push_back("BlacklistD");
+									entry["applyTemplates"].push_back("BlacklistM");
+									configuration["scope"][packageName] = std::move(entry);
+								}
+							for (const nlohmann::json& value : this->j["D"])
+							{
+								const std::string packageName = value.get<std::string>();
+								nlohmann::ordered_json entry = buildScopeEntry(false, includeExtraSettings);
+								entry["applyTemplates"].push_back("BlacklistD");
+								entry["applyTemplates"].push_back("BlacklistM");
+								entry["extraOppositeAppList"].push_back(packageName);
+								configuration["scope"][packageName] = std::move(entry);
+							}
+							for (nlohmann::json::const_iterator outerEntryIt = this->j["N"].cbegin(); outerEntryIt != this->j["N"].cend(); ++outerEntryIt)
+								if (configuration["scope"].contains(outerEntryIt.key()))
+									for (nlohmann::json::const_iterator innerEntryIt = outerEntryIt.value().cbegin(); innerEntryIt != outerEntryIt.value().cend(); ++innerEntryIt)
+									{
+										if (innerEntryIt.value().get<bool>())
+										{
+											configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].push_back(innerEntryIt.key());
+											std::sort(configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].begin(), configuration["scope"][outerEntryIt.key()]["extraOppositeAppList"].end());
+										}
+										else
+										{
+											configuration["scope"][outerEntryIt.key()]["extraAppList"].push_back(innerEntryIt.key());
+											std::sort(configuration["scope"][outerEntryIt.key()]["extraAppList"].begin(), configuration["scope"][outerEntryIt.key()]["extraAppList"].end());
+										}
+									}
+						}
+						if ("." == outputFilePath)
+						{
+							std::cout << configuration.dump() << std::endl;
+							this->flag |= successBit;
+						}
+						else if (handleDirectory(outputFilePath))
+							try
+							{
+								std::ofstream outputFile(outputFilePath);
+								if (outputFile.is_open())
+								{
+									outputFile << configuration.dump();
+									outputFile.close();
+									this->flag |= successBit;
+								}
+								else
+									this->print("Failed to open the output " + label + " configuration JSON file. ", LogLevel::Error);
+							}
+							catch (...)
+							{
+								this->print("Failed to generate the output " + label + " configuration JSON file. ", LogLevel::Error);
+							}
+						else
+							this->print("Failed to handle the parent directory for the output " + label + " configuration JSON file. ", LogLevel::Error);
+					}
+				};
+				
+				writeConfiguration(hmaossV93BaseConfiguration, this->outputHmaossV93WhitelistFilePath, true, false, 4096/* 0b 0000 0000 0001 0000 0000 0000 */, "HMA-OSS v93 whitelist");
+				writeConfiguration(hmaossV93BaseConfiguration, this->outputHmaossV93BlacklistFilePath, false, false, 8192/* 0b 0000 0000 0010 0000 0000 0000 */, "HMA-OSS v93 blacklist");
+				writeConfiguration(hmaossV94BaseConfiguration, this->outputHmaossV94WhitelistFilePath, true, false, 16384/* 0b 0000 0000 0100 0000 0000 0000 */, "HMA-OSS v94 whitelist");
+				writeConfiguration(hmaossV94BaseConfiguration, this->outputHmaossV94BlacklistFilePath, false, false, 32768/* 0b 0000 0000 1000 0000 0000 0000 */, "HMA-OSS v94 blacklist");
+				writeConfiguration(hmaossV95BaseConfiguration, this->outputHmaossV95WhitelistFilePath, true, true, 65536/* 0b 0000 0001 0000 0000 0000 0000 */, "HMA-OSS v95 whitelist");
+				writeConfiguration(hmaossV95BaseConfiguration, this->outputHmaossV95BlacklistFilePath, false, true, 131072/* 0b 0000 0010 0000 0000 0000 0000 */, "HMA-OSS v95 blacklist");
 			}
-			return this->flag & 8192/* 0b 0000 0010 0000 0000 0000 */ && this->flag & 4096 /* 0b 0000 0001 0000 0000 0000 */ && this->checkInputFlags();
+			return (
+				this->flag & 131072/* 0b 0000 0010 0000 0000 0000 0000 */ && this->flag & 65536/* 0b 0000 0001 0000 0000 0000 0000 */
+				&& this->flag & 32768/* 0b 0000 0000 1000 0000 0000 0000 */ && this->flag & 16384/* 0b 0000 0000 0100 0000 0000 0000 */
+				&& this->flag & 8192/* 0b 0000 0000 0010 0000 0000 0000 */ && this->flag & 4096/* 0b 0000 0000 0001 0000 0000 0000 */
+				&& this->checkInputFlags()
+			);
 		}
 		else
 		{
@@ -1987,15 +1994,15 @@ public:
 			return false;
 		}
 	}
-	bool generatePathTester() // 0b 00?? ?0?? ???? 1111 1111 | 0b 0000 0100 0000 0000 0000 -> 0b 00?? ?1?? ???? 1111 1111
+	bool generatePathTester() // 0b ???? ?0?? ???? ???? 1111 1111 | 0b 0000 0100 0000 0000 0000 0000 -> 0b ???? ?1?? ???? ???? 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
 			if (this->outputPathTesterFilePath.empty())
-				this->flag |= 16384 /* 0b 0000 0100 0000 0000 0000 */;
+				this->flag |= 262144/* 0b 0000 0100 0000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 1032191/* 0b 1111 1011 1111 1111 1111 */;
+				this->flag &= 16515071/* 0b 1111 1011 1111 1111 1111 1111 */;
 				std::string shellScript = "#!/system/bin/sh\n"
 				"readonly EXIT_SUCCESS=0\n"
 				"readonly EXIT_FAILURE=1\n"
@@ -2068,7 +2075,7 @@ public:
 				if ("." == this->outputPathTesterFilePath)
 				{
 					std::cout << shellScript << std::endl;
-					this->flag |= 16384 /* 0b 0000 0100 0000 0000 0000 */;
+					this->flag |= 262144/* 0b 0000 0100 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputPathTesterFilePath))
 					try
@@ -2078,7 +2085,7 @@ public:
 						{
 							outputPathTesterFile << shellScript;
 							outputPathTesterFile.close();
-							this->flag |= 16384 /* 0b 0000 0100 0000 0000 0000 */;
+							this->flag |= 262144/* 0b 0000 0100 0000 0000 0000 0000 */;
 						}
 						else
 							this->print("Failed to open the output path tester script file. ", LogLevel::Error);
@@ -2090,7 +2097,7 @@ public:
 				else
 					this->print("Failed to handle the parent directory for the output path tester script file. ", LogLevel::Error);
 			}
-			return this->flag & 16384 /* 0b 0000 0100 0000 0000 0000 */ && this->checkInputFlags();
+			return this->flag & 262144/* 0b 0000 0100 0000 0000 0000 0000 */ && this->checkInputFlags();
 		}
 		else
 		{
@@ -2098,15 +2105,15 @@ public:
 			return false;
 		}
 	}
-	bool generateTrickyStoreTarget() // 0b 00?? 0??? ???? 1111 1111 | 0b 0000 1000 0000 0000 0000 -> 0b 00?? 1??? ???? 1111 1111
+	bool generateTrickyStoreTarget() // 0b ???? 0??? ???? ???? 1111 1111 | 0b 0000 1000 0000 0000 0000 0000 -> 0b ???? 1??? ???? ???? 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
 			if (this->outputTrickyStoreTargetFilePath.empty())
-				this->flag |= 32768/* 0b 0000 1000 0000 0000 0000 */;
+				this->flag |= 524288/* 0b 0000 1000 0000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 1015807/* 0b 1111 0111 1111 1111 1111 */;
+				this->flag &= 16252927/* 0b 1111 0111 1111 1111 1111 1111 */;
 				std::vector<std::string> targetPackageNames{};
 				for (const nlohmann::json& value : this->j["C"][""])
 					targetPackageNames.push_back(value.get<std::string>());
@@ -2141,7 +2148,7 @@ public:
 				{
 					for (const std::string& packageName : targetPackageNames)
 						std::cout << packageName << std::endl;
-					this->flag |= 32768/* 0b 0000 1000 0000 0000 0000 */;
+					this->flag |= 524288/* 0b 0000 1000 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputTrickyStoreTargetFilePath))
 				{
@@ -2163,7 +2170,7 @@ public:
 							for (const std::string& packageName : targetPackageNames)
 								outputTrickyStoreTargetFile << packageName << std::endl;
 							outputTrickyStoreTargetFile.close();
-							this->flag |= 32768/* 0b 0000 1000 0000 0000 0000 */;
+							this->flag |= 524288/* 0b 0000 1000 0000 0000 0000 0000 */;
 						}
 						else
 							this->print("Failed to open the output Tricky Store target text file. ", LogLevel::Error);
@@ -2176,7 +2183,7 @@ public:
 				else
 					this->print("Failed to handle the parent directory for the output Tricky Store target text file. ", LogLevel::Error);
 			}
-			return this->flag & 32768/* 0b 0000 1000 0000 0000 0000 */ && this->checkInputFlags();
+			return this->flag & 524288/* 0b 0000 1000 0000 0000 0000 0000 */ && this->checkInputFlags();
 		}
 		else
 		{
@@ -2184,15 +2191,15 @@ public:
 			return false;
 		}
 	}
-	bool generateTEESimulatorConfiguration() // 0b 0000 ???? ???? 1111 1111 | 0b 0011 0000 0000 0000 0000 -> 0b 0011 ???? ???? 1111 1111
+	bool generateTEESimulatorConfiguration() // 0b ??00 ???? ???? ???? 1111 1111 | 0b 0011 0000 0000 0000 0000 0000 -> 0b ??11 ???? ???? ???? 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
 			if (this->outputTEESimulatorConfigurationFilePath.empty())
-				this->flag |= 196608/* 0b 0011 0000 0000 0000 0000 */;
+				this->flag |= 3145728/* 0b 0011 0000 0000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 851967/* 0b 1100 1111 1111 1111 1111 */;
+				this->flag &= 13631487/* 0b 1100 1111 1111 1111 1111 1111 */;
 				std::vector<std::string> targetPackageNames{};
 				for (const nlohmann::json& value : this->j["C"][""])
 					targetPackageNames.push_back(value.get<std::string>());
@@ -2219,7 +2226,7 @@ public:
 					}
 				nlohmann::json TEESimulatorConfiguration = nlohmann::json::object();
 				if (this->inputTEESimulatorConfigurationFilePath.empty() || "." == this->inputTEESimulatorConfigurationFilePath)
-					this->flag |= 65536/* 0b 0001 0000 0000 0000 0000 */;
+					this->flag |= 1048576/* 0b 0001 0000 0000 0000 0000 0000 */;
 				else
 					try
 					{
@@ -2229,7 +2236,7 @@ public:
 							TEESimulatorConfiguration = nlohmann::json::parse(inputTEESimulatorConfigurationFile);
 							inputTEESimulatorConfigurationFile.close();
 							if (TEESimulatorConfiguration.is_object() && TEESimulatorConfiguration.contains("profiles") && TEESimulatorConfiguration["profiles"].is_object())
-								this->flag |= 65536 /* 0b 0001 0000 0000 0000 0000 */;
+								this->flag |= 1048576/* 0b 0001 0000 0000 0000 0000 0000 */;
 							else
 							{
 								TEESimulatorConfiguration = nlohmann::json::object();
@@ -2267,7 +2274,7 @@ public:
 				if ("." == this->outputTEESimulatorConfigurationFilePath)
 				{
 					std::cout << TEESimulatorConfiguration.dump() << std::endl;
-					this->flag |= 131072/* 0b 0010 0000 0000 0000 0000 */;
+					this->flag |= 2097152/* 0b 0010 0000 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputTEESimulatorConfigurationFilePath))
 				{
@@ -2287,7 +2294,7 @@ public:
 						{
 							outputTEESimulatorConfigurationFile << TEESimulatorConfiguration.dump(2);
 							outputTEESimulatorConfigurationFile.close();
-							this->flag |= 131072/* 0b 0010 0000 0000 0000 0000 */;
+							this->flag |= 2097152/* 0b 0010 0000 0000 0000 0000 0000 */;
 						}
 						else
 							this->print("Failed to open the output TEESimulator configuration JSON file. ", LogLevel::Error);
@@ -2300,7 +2307,7 @@ public:
 				else
 					this->print("Failed to handle the parent directory for the TEESimulator configuration JSON file. ", LogLevel::Error);
 			}
-			return this->flag & 131072/* 0b 0010 0000 0000 0000 0000 */ && this->flag & 65536/* 0b 0001 0000 0000 0000 0000 */ && this->checkInputFlags();
+			return this->flag & 2097152/* 0b 0010 0000 0000 0000 0000 0000 */ && this->flag & 1048576/* 0b 0001 0000 0000 0000 0000 0000 */ && this->checkInputFlags();
 		}
 		else
 		{
@@ -2308,15 +2315,15 @@ public:
 			return false;
 		}
 	}
-	bool generateOhMyKeymintInjector() // 0b 00?? ???? ???? 1111 1111 | 0b 0100 0000 0000 0000 0000 -> 0b 01?? ???? ???? 1111 1111
+	bool generateOhMyKeymintInjector() // 0b 00?? ???? ???? ???? 1111 1111 | 0b 1100 0000 0000 0000 0000 0000 -> 0b 11?? ???? ???? ???? 1111 1111
 	{
 		if (this->checkInputFlags())
 		{
 			if (this->outputOhMyKeymintInjectorFilePath.empty())
-				this->flag |= 786432/* 0b 1100 0000 0000 0000 0000 */;
+				this->flag |= 12582912/* 0b 1100 0000 0000 0000 0000 0000 */;
 			else
 			{
-				this->flag &= 262143/* 0b 0011 1111 1111 1111 1111 */;
+				this->flag &= 4194303/* 0b 0011 1111 1111 1111 1111 1111 */;
 				std::vector<std::string> targetPackageNames{};
 				for (const nlohmann::json& value : this->j["C"][""])
 					targetPackageNames.push_back(value.get<std::string>());
@@ -2345,7 +2352,7 @@ public:
 				size_t scopeStartingIndex = (size_t)(-1), scopeEndingIndex = (size_t)(-1);
 				std::string scopeKey = "scope";
 				if (this->inputOhMyKeymintInjectorFilePath.empty() || "." == this->inputOhMyKeymintInjectorFilePath)
-					this->flag |= 262144/* 0b 0100 0000 0000 0000 0000 */;
+					this->flag |= 4194304/* 0b 0100 0000 0000 0000 0000 0000 */;
 				else
 					try
 					{
@@ -2557,7 +2564,7 @@ public:
 								this->print("Failed to read the input OhMyKeymint injector file \"" + this->inputOhMyKeymintInjectorFilePath + "\" due to an I/O error. ", LogLevel::Error);
 							}
 							else if ((size_t)(-1) != scopeStartingIndex && (size_t)(-1) != scopeEndingIndex && scopeStartingIndex <= scopeEndingIndex)
-								this->flag |= 262144 /* 0b 0100 0000 0000 0000 0000 */;
+								this->flag |= 4194304/* 0b 0100 0000 0000 0000 0000 0000 */;
 							else
 							{
 								OhMyKeymintInjector.clear();
@@ -2601,7 +2608,7 @@ public:
 				{
 					for (const std::string& line : OhMyKeymintInjector)
 						std::cout << line << std::endl;
-					this->flag |= 524288/* 0b 1000 0000 0000 0000 0000 */;
+					this->flag |= 8388608/* 0b 1000 0000 0000 0000 0000 0000 */;
 				}
 				else if (handleDirectory(this->outputOhMyKeymintInjectorFilePath))
 				{
@@ -2622,7 +2629,7 @@ public:
 							for (const std::string& line : OhMyKeymintInjector)
 								outputOhMyKeymintInjectorFile << line << std::endl;
 							outputOhMyKeymintInjectorFile.close();
-							this->flag |= 524288/* 0b 1000 0000 0000 0000 0000 */;
+							this->flag |= 8388608/* 0b 1000 0000 0000 0000 0000 0000 */;
 						}
 						else
 							this->print("Failed to open the output OhMyKeymint injector TOML file. ", LogLevel::Error);
@@ -2635,7 +2642,7 @@ public:
 				else
 					this->print("Failed to handle the parent directory for the output OhMyKeymint injector TOML file. ", LogLevel::Error);
 			}
-			return this->flag & 524288/* 0b 1000 0000 0000 0000 0000 */ && this->flag & 262144/* 0b 0100 0000 0000 0000 0000 */ && this->checkInputFlags();
+			return this->flag & 8388608/* 0b 1000 0000 0000 0000 0000 0000 */ && this->flag & 4194304/* 0b 0100 0000 0000 0000 0000 0000 */ && this->checkInputFlags();
 		}
 		else
 		{

@@ -791,6 +791,15 @@
 				}
 				return valueSpan;
 			}
+			function countLeafNodes(value)
+			{
+				if (Array.isArray(value))
+					return value.reduce((sum, item) => sum + countLeafNodes(item), 0);
+				else if ("object" === typeof value && value !== null)
+					return Object.keys(value).reduce((sum, subKey) => sum + countLeafNodes(value[subKey]), 0);
+				else
+					return 1;
+			}
 			function renderTree(key, value, depth = 0)
 			{
 				if ("object" === typeof value && value !== null)
@@ -817,6 +826,13 @@
 						const summary = document.createElement("summary");
 						summary.style.setProperty("--depth", depth);
 						summary.appendChild(createKeySpan(key));
+						if ("string" === typeof key && key.length === 1 && key >= 'A' && key <= 'Z')
+						{
+							const countSpan = document.createElement("span");
+							countSpan.textContent = ` (${countLeafNodes(value)})`;
+							countSpan.className = "numberColor";
+							summary.appendChild(countSpan);
+						}
 						details.appendChild(summary);
 						if (Array.isArray(value))
 							value.forEach(item => {
@@ -1181,7 +1197,7 @@
 				{
 					try
 					{
-						const sourceKeyboxFile = await pick("keyboxPicker", ".xml,text/xml,application/xml");
+						const sourceKeyboxFile = await pick("keyboxPicker", "*/*");
 						if (
 							sourceKeyboxFile && "function" === typeof sourceKeyboxFile.arrayBuffer && sourceKeyboxFile.size > 0
 							&& sourceKeyboxFile.name && sourceKeyboxFile.name.endsWith(".xml")
